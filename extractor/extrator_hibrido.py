@@ -248,15 +248,14 @@ def ordenar_regioes(regs, x_split=0.5, full_thr=0.62):
     flush(); return ordem
 
 # ── tabela: html -> heads/regs -> texto/resumo ──
-def _regs_de_html(html):
-    trs = BeautifulSoup(html or '', 'html.parser').find_all('tr')
-    if not trs: return [], []
-    heads = [c.get_text(strip=True) for c in trs[0].find_all(['th','td'])]
-    regs = []
-    for tr in trs[1:]:
-        cels = [c.get_text(strip=True) for c in tr.find_all(['td','th'])]
-        if any(cels): regs.append({(heads[k] if k<len(heads) else f'col{k}'):v for k,v in enumerate(cels)})
-    return heads, regs
+# A conversão mora em extractor/tabela_html.py, a mesma do extrator Chandra e do
+# scripts/refazer_tabelas.py. A versão que ficava aqui cortava toda célula além
+# da largura da 1ª linha (cabeçalho mesclado): 61% das tabelas do acervo perderam
+# células no Markdown.
+sys.path.insert(0, str(Path(globals().get("__file__") or "extractor/extrator_hibrido.py").resolve().parent))
+import tabela_html as _tab_html
+
+def _regs_de_html(html): return _tab_html.regs_de_html(html)
 
 def tabela_texto(titulo, heads, regs):
     p=[titulo] if titulo else []; p.append("Tabela com colunas: "+", ".join(heads)+".")
@@ -266,18 +265,9 @@ def tabela_texto(titulo, heads, regs):
         if ident and vals: p.append(f"{idc} {ident}: "+"; ".join(vals)+".")
     return "\n".join(p)
 
-def tabela_resumo(titulo, heads, regs):
-    idc=heads[0] if heads else ""; itens=", ".join(str(r.get(idc,"")) for r in regs[:8])
-    return ((titulo+" ") if titulo else "")+f"Tabela com {len(regs)} linhas e {len(heads)} colunas ({', '.join(heads)}). {idc}: {itens}."
+def tabela_resumo(titulo, heads, regs): return _tab_html.resumo(titulo, heads, regs)
 
-def _md_table(heads, regs):
-    if not heads: return ""
-    esc = lambda s: str(s).replace("|","\\|").replace("\n"," ").strip()
-    linhas = ["| " + " | ".join(esc(h) for h in heads) + " |",
-              "| " + " | ".join("---" for _ in heads) + " |"]
-    for r in regs:
-        linhas.append("| " + " | ".join(esc(r.get(k,"")) for k in heads) + " |")
-    return "\n".join(linhas)
+def _md_table(heads, regs): return _tab_html.md_tabela(heads, regs)
 
 def bloco_tabela(html, bbox):
     heads, regs = _regs_de_html(html)
