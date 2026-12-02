@@ -5,7 +5,7 @@ import os, re, gc, json, time, subprocess, sys
 from pathlib import Path
 
 subprocess.run([sys.executable,"-m","pip","install","-q",
-    *['docling','chandra-ocr[hf]','doclayout-yolo','PyMuPDF','beautifulsoup4','Pillow','pandas','huggingface_hub']],
+    *['docling>=2.150','chandra-ocr[hf]','doclayout-yolo','PyMuPDF','beautifulsoup4','Pillow','pandas','huggingface_hub']],
     check=False)
 
 import torch, fitz
@@ -73,8 +73,23 @@ from docling.document_converter import DocumentConverter, PdfFormatOption
 from docling_core.types.doc import TableItem, PictureItem, DocItemLabel, CoordOrigin
 _o = PdfPipelineOptions(); _o.do_ocr = False; _o.do_table_structure = True
 _o.table_structure_options.do_cell_matching = True
+# Modelo de layout que o Docling usa por dentro, nas páginas que vão por ele:
+#   heron         o padrão do Docling (RT-DETRv2 da IBM)
+#   rt-doclayout  RT-DocLayout / PP-DocLayoutV3 (PaddlePaddle, arXiv 2606.23344),
+#                 ver extractor/layout_rt_doclayout.py
+# A rota de cada página (Docling ou Chandra) continua decidida pelo YOLO.
+DOCLING_LAYOUT = (os.environ.get("DOCLING_LAYOUT") or "heron").strip().lower().replace("_", "-")
+if DOCLING_LAYOUT in ("rt-doclayout", "pp-doclayoutv3"):
+    DOCLING_LAYOUT = "rt-doclayout"
+    _aqui = Path(globals().get("__file__") or "extractor/extrator_hibrido.py").resolve().parent
+    sys.path.insert(0, str(_aqui))
+    from layout_rt_doclayout import opcoes_layout
+    _o.layout_options = opcoes_layout()
+elif DOCLING_LAYOUT != "heron":
+    sys.exit(f"DOCLING_LAYOUT={DOCLING_LAYOUT!r}: use heron ou rt-doclayout")
 docling_conv = DocumentConverter(format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=_o)})
-print("✅ Docling")
+PIPELINE = f"hibrido: DocLayout-YOLO + Chandra OCR 2 + Docling ({DOCLING_LAYOUT}) + PyMuPDF"
+print(f"✅ Docling (layout: {DOCLING_LAYOUT})")
 
 # ───── cell 4 ─────
 from transformers import AutoModelForImageTextToText, AutoProcessor
@@ -610,7 +625,7 @@ def slugify(n): return re.sub(r'[^a-z0-9]+','-',Path(n).stem.lower()).strip('-')
 def exportar_pdf(nome):
     _t0=time.time(); _medidor.comecar()
     pdf=PDFS_DIR/nome; slug=slugify(nome); out=EXPORT_DIR/slug; (out/'pages').mkdir(parents=True,exist_ok=True)
-    print(f"\n=== {nome} -> {slug}/  (Docling convertendo...)")
+    print(f"\n=== {nome} -> {slug}/  (Docling convertendo, layout {DOCLING_LAYOUT}...)")
     doc = docling_conv.convert(str(pdf)).document
     itens_pag={}
     for it,_ in doc.iterate_items():
@@ -673,7 +688,8 @@ def exportar_pdf(nome):
             'tabelas':sum(p['counts']['tabelas'] for p in paginas),
             'figuras':sum(p['counts']['figuras'] for p in paginas),
             'formulas':sum(p['counts']['formulas'] for p in paginas)}
-    layout={'arquivo':nome,'slug':slug,'n_paginas':N,'processadas':lim,'meta':meta_do(nome),'resumo':resumo,'tempo_s':round(time.time()-_t0,1),'paginas':paginas}
+    layout={'arquivo':nome,'slug':slug,'n_paginas':N,'processadas':lim,'meta':meta_do(nome),'resumo':resumo,'tempo_s':round(time.time()-_t0,1),
+            'pipeline':PIPELINE,'docling_layout':DOCLING_LAYOUT,'paginas':paginas}
     (out/'layout.json').write_text(json.dumps(layout,ensure_ascii=False,indent=2),encoding='utf-8')
     titulo=layout['meta'].get('titulo') or Path(nome).stem
     linhas=[f"# {titulo}",""]

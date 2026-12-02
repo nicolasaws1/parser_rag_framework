@@ -175,6 +175,7 @@ Outras opções da extração:
 | `sb100-extrair --ids <id>,<id>,...` | exatamente esses (o botão **Copiar comando para a VM** monta) |
 | `sb100-extrair --solicitados --quantos 10` | só os pedidos em **Solicitar extração** |
 | `sb100-extrair --maiores --quantos 10` | os maiores primeiro |
+| `sb100-extrair --layout rt-doclayout --quantos 10` | modo híbrido com o Docling usando o RT-DocLayout (PP-DocLayoutV3) como modelo de layout |
 
 ## Antes de a máquina ser apagada
 

@@ -180,7 +180,8 @@ def extrair(site: Site, a, pasta: Path) -> None:
         params["ids"] = ",".join(ids)
     lote = site.baixar("GET", "/api/extracao/lote", pasta, params=params)
     print(f"lote baixado: {lote}\n")
-    _rodar("extractor/rodar_lote.py", lote, *(["--hibrido"] if a.hibrido else []))
+    _rodar("extractor/rodar_lote.py", lote, *(["--hibrido"] if a.hibrido else []),
+           *(["--layout", a.layout] if a.layout else []))
     resultado = pasta / lote.name.replace("lote_", "extracao_", 1)
     if not resultado.exists():
         sys.exit(f"não achei {resultado}")
@@ -253,6 +254,9 @@ def main() -> None:
                    help="só os pedidos em 'Solicitar extração' na Home")
     e.add_argument("--maiores", action="store_true", help="começa pelos maiores, não pelos menores")
     e.add_argument("--hibrido", action="store_true", help="Docling nas páginas de texto")
+    e.add_argument("--layout", choices=("heron", "rt-doclayout"), default=None,
+                   help="modelo de layout do Docling no híbrido; rt-doclayout (PP-DocLayoutV3) "
+                        "já liga o --hibrido")
     e.add_argument("--substituir", action="store_true", help="regrava documento já extraído")
 
     v = sub.add_parser("vetorizar", help="pacote -> embeddings -> Qdrant -> confirmar")

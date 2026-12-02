@@ -256,7 +256,8 @@ def ingerir_um(sb, pasta: Path, slug: str, pdf_id: str, avisar=_nada) -> dict:
         "total_pages": lay.get("n_paginas"),
         "extracted": True, "extracted_at": agora,
         "extraction_time_ms": int(round((lay.get("tempo_s") or 0) * 1000)) or None,
-        "pipeline": PIPELINE,
+        # o extrator híbrido diz qual layout o Docling usou (heron ou rt-doclayout)
+        "pipeline": str(lay.get("pipeline") or PIPELINE)[:200],
     }).eq("id", pdf_id).execute()
 
     # re-extração não pode acumular

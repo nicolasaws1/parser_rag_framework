@@ -182,6 +182,41 @@ não tem de onde repor.
 
 O Boletim 100 rodou inteiro no modo só-Chandra, e foi essa a saída aprovada.
 
+### O layout do Docling no híbrido: Heron ou RT-DocLayout
+
+Por dentro, o Docling usa um modelo de layout para separar título, texto,
+legenda, rodapé e figura antes de montar o texto. O padrão dele é o **Heron**
+(RT-DETRv2 da IBM). Desde 02/12/2026 dá para trocar pelo **RT-DocLayout**
+([arXiv 2606.23344](https://arxiv.org/abs/2606.23344), PaddlePaddle/Baidu),
+que no PaddleOCR se chama **PP-DocLayoutV3**: 33 M de parâmetros, Apache-2.0,
+pesos oficiais em `PaddlePaddle/PP-DocLayoutV3_safetensors` (revisão fixa em
+[`layout_rt_doclayout.py`](layout_rt_doclayout.py)).
+
+| onde | como escolher |
+|---|---|
+| `extrator_lote.ipynb` (o do site) | `DOCLING_LAYOUT = "rt-doclayout"` na célula de extrair |
+| `rodar_lote.py` | `--layout rt-doclayout` (já liga o `--hibrido`) |
+| `sb100-extrair` na VM | `--layout rt-doclayout` |
+| `colab_hibrido.ipynb` | `DOCLING_LAYOUT = "rt-doclayout"` |
+| qualquer um | variável de ambiente `DOCLING_LAYOUT` |
+
+Só muda o modelo de layout do Docling. A rota de cada página (Docling ou
+Chandra) continua com o YOLO, e figuras e tabelas continuam indo ao Chandra. O
+`layout.json` registra qual foi usado (`docling_layout`), e o site grava isso na
+coluna `pipeline` do documento.
+
+O Docling converte os rótulos do modelo pelo nome, e o PP-DocLayoutV3 usa nomes
+próprios (`paragraph_title`, `doc_title`, `figure_title`, `image`...). O módulo
+traduz cada um para a classe equivalente do Docling; `chart` e `seal` viram
+figura, porque o pós-processamento do Docling não conhece `chart`.
+
+Comparado com o Heron no mesmo PDF (CPU, sem OCR, com estrutura de tabela), em
+02/12/2026: no Boaretto (2019), 6 páginas, o RT-DocLayout tirou 6% mais texto
+(17.930 contra 16.941 caracteres) e achou mais figuras e legendas nas páginas 4
+e 6; no *Bacillus licheniformis*, 4 páginas, o texto foi o mesmo e mudaram
+alguns títulos e notas de rodapé, com acertos e erros dos dois lados. É pouco
+para escolher um padrão: rodar o mesmo lote com os dois é o experimento.
+
 Rodar o **mesmo documento nos dois** e comparar é o experimento que responde a
 tarefa de investigação de extratores do projeto.
 

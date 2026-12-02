@@ -44,7 +44,15 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("lote", help="o lote_*.zip baixado na aba Extração")
     p.add_argument("--hibrido", action="store_true", help="Docling nas páginas de texto")
+    p.add_argument("--layout", choices=("heron", "rt-doclayout"), default=None,
+                   help="modelo de layout do Docling no híbrido: heron (padrão do Docling) ou "
+                        "rt-doclayout (PP-DocLayoutV3); rt-doclayout já liga o --hibrido")
     a = p.parse_args()
+    if a.layout:
+        os.environ["DOCLING_LAYOUT"] = a.layout
+        if a.layout != "heron" and not a.hibrido:
+            print(f"--layout {a.layout} é do Docling: rodando no modo híbrido")
+            a.hibrido = True
 
     origem = Path(a.lote)
     if not origem.exists():
