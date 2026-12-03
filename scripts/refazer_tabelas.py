@@ -4,16 +4,23 @@ Chandra devolveu (guardado intacto em page_blocks.layout.tabela_html).
     python scripts/refazer_tabelas.py              # só simula: diz o que mudaria
     python scripts/refazer_tabelas.py --aplicar    # grava, com cópia de segurança antes
 
-O defeito: a conversão usava a 1ª linha do HTML como cabeçalho e escrevia no
-Markdown só as colunas que existiam nela. Com cabeçalho mesclado (colspan) a 1ª
-linha é mais curta e o resto das colunas sumia; com rowspan nos dados, os
-valores escorregavam para a coluna da esquerda. O site mostra e o vetorizador
-usa esse Markdown. A conversão nova está em extractor/tabela_html.py.
+Os defeitos:
+  1. a conversão usava a 1ª linha do HTML como cabeçalho e escrevia no Markdown só
+     as colunas que existiam nela. Com cabeçalho mesclado (colspan) a 1ª linha é
+     mais curta e o resto das colunas sumia; com rowspan nos dados, os valores
+     escorregavam para a coluna da esquerda (rodado em 02/12/2026: 479 tabelas);
+  2. o LaTeX que o Chandra põe na célula (<math>\\text{g kg}^{-1}</math>) saía cru,
+     e <sup>/<sub> saíam colados ("kg ha-1"). Agora: "g kg⁻¹", "± 0,9", "P₂O₅".
+O site mostra e o vetorizador usa esse Markdown. A conversão está em
+extractor/tabela_html.py; rodar de novo é seguro, só entra o que muda.
 
 Só entra a tabela cujo Markdown muda de verdade (comparação sem espaços, então
 "P-resina(mg dm-3)" x "P-resina (mg dm-3)" não conta). Para cada uma:
   page_blocks.markdown_text e layout.md / tabela_colunas / tabela_json / tabela_resumo
-  pdfs.markdown: o trecho da tabela no documento inteiro, quando aparece uma vez só
+  pdfs.markdown: o trecho da tabela no documento inteiro (ver scripts/documento_md.py)
+Também acerta o documento inteiro onde uma rodada anterior gravou a tabela nova no
+bloco mas não achou o trecho no documento (o texto velho sai das cópias de
+segurança em ../backups/tabelas_antes_*.json): foi o caso de 25 tabelas do Boletim 100.
 O tabela_html não muda. Edições manuais (document_edits) não são tocadas: o
 script só avisa quais contêm tabela afetada. No fim, lista os documentos que
 precisam ser vetorizados de novo.
@@ -34,25 +41,23 @@ if hasattr(sys.stdout, "reconfigure"):
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "extractor"))
+sys.path.insert(0, str(RAIZ / "scripts"))
 load_dotenv(RAIZ / ".env")
+import documento_md as D  # noqa: E402
 import tabela_html as T  # noqa: E402
 
 sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
-
-# o document.md leva cada bloco por para_llm (extrator): sobrescrito/subscrito unicode -> LaTeX
-_SUP_INV = {'⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9',
-            '⁺': '+', '⁻': '-', '⁽': '(', '⁾': ')', 'ⁿ': 'n', 'ⁱ': 'i'}
-_SUB_INV = {'₀': '0', '₁': '1', '₂': '2', '₃': '3', '₄': '4', '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9',
-            '₊': '+', '₋': '-', '₍': '(', '₎': ')'}
-_RE_SUP = re.compile('[' + re.escape(''.join(_SUP_INV)) + ']+')
-_RE_SUB = re.compile('[' + re.escape(''.join(_SUB_INV)) + ']+')
+BACKUPS = RAIZ.parent / "backups"
 
 
-def para_llm(t: str) -> str:
-    if not t:
-        return t
-    t = _RE_SUP.sub(lambda m: '^{' + ''.join(_SUP_INV[c] for c in m.group()) + '}', t)
-    return _RE_SUB.sub(lambda m: '_{' + ''.join(_SUB_INV[c] for c in m.group()) + '}', t)
+def versoes_antigas() -> dict[str, list[str]]:
+    """id do bloco -> textos que a tabela já teve (da cópia mais nova para a mais velha)."""
+    v: dict[str, list[str]] = defaultdict(list)
+    for arq in sorted(BACKUPS.glob("tabelas_antes_*.json"), reverse=True):
+        for b in json.loads(arq.read_text(encoding="utf-8")).get("blocos", []):
+            if b.get("markdown_text") and b["markdown_text"] not in v[b["id"]]:
+                v[b["id"]].append(b["markdown_text"])
+    return v
 
 
 def linhas_da_tabela(md: str) -> list[str]:
@@ -107,41 +112,77 @@ def main() -> None:
                     print(f"  aviso: {nomes.get(e['pdf_id'])} tem edição manual com a tabela {bl.get('id')}; "
                           "a edição não é alterada (a curadoria decide)")
 
-    # documento inteiro (pdfs.markdown): o trecho de cada tabela, se aparecer uma vez só
+    # documento inteiro (pdfs.markdown): o trecho de cada tabela, procurado na página dela.
+    # Entram também as tabelas que uma rodada anterior gravou no bloco sem achar no documento.
+    antigas = versoes_antigas()
+    por_id = {b["id"]: b for b in blocos}
+    mudam_ids = {m["b"]["id"] for m in mudam}
+    trocas = defaultdict(list)
+    for m in mudam:
+        b = m["b"]
+        novo = D.no_documento(m["novo"]["md"])
+        trocas[b["pdf_id"]].append({
+            "pagina": b["page_number"], "ordem": D.ordem((b["layout"] or {}).get("id")), "id": b["id"],
+            "pares": [(D.no_documento(v), novo) for v in [m["antigo"]] + antigas.get(b["id"], [])]})
+    atrasadas = {}                                       # pdf_id -> [ids] (corrigidas só no documento)
+    for bid, vers in antigas.items():
+        b = por_id.get(bid)
+        if b is None or bid in mudam_ids:
+            continue
+        atual = D.no_documento(b["markdown_text"])
+        trocas[b["pdf_id"]].append({
+            "pagina": b["page_number"], "ordem": D.ordem((b["layout"] or {}).get("id")), "id": bid,
+            "pares": [(D.no_documento(v), atual) for v in [b["markdown_text"]] + vers]})
     docs_md = {}
-    for pid in por_doc:
+    for pid, lista in trocas.items():
         md = (sb.table("pdfs").select("markdown").eq("id", pid).execute().data or [{}])[0].get("markdown") or ""
-        novo_doc, achou, falhou = md, 0, 0
-        for m in por_doc[pid]:
-            velho, trocado = para_llm(m["antigo"].strip()), para_llm(m["novo"]["md"].strip())
-            if velho and novo_doc.count(velho) == 1:
-                novo_doc = novo_doc.replace(velho, trocado); achou += 1
-            else:
-                falhou += 1
-        docs_md[pid] = (md, novo_doc, achou, falhou)
+        novo_doc, achou, faltam = D.trocar(md, lista)
+        # trocar() com velho == novo não muda nada: é a tabela que já estava certa no documento
+        docs_md[pid] = (md, novo_doc, achou, len(faltam))
+        if novo_doc != md:
+            velhas = {t["id"] for t in lista if t["id"] not in mudam_ids
+                      and D.no_documento(por_id[t["id"]]["markdown_text"]) not in md}
+            consertadas = len(velhas - {t["id"] for t in faltam})
+            if consertadas:
+                atrasadas[pid] = consertadas
 
     for pid, ms in sorted(por_doc.items(), key=lambda kv: -len(kv[1]))[:12]:
-        _, _, achou, falhou = docs_md[pid]
+        _, _, _, falhou = docs_md[pid]
         print(f"  {len(ms):3d} tabela(s), +{sum(max(0, m['ganho']) for m in ms):4d} células  {nomes.get(pid, pid)[:58]}"
               + (f"  (documento inteiro: {falhou} trecho(s) não achado(s))" if falhou else ""))
     if len(por_doc) > 12:
         print(f"  ... e mais {len(por_doc) - 12} documentos")
+    for pid, n in atrasadas.items():
+        print(f"  documento inteiro com {n} tabela(s) velha(s) de rodada anterior, acertadas agora: {nomes.get(pid, pid)[:58]}")
+    nao_achados = sum(v[3] for pid, v in docs_md.items() if pid in por_doc)
+    if nao_achados:
+        print(f"  trechos não achados no documento inteiro: {nao_achados} (o bloco é gravado do mesmo jeito)")
 
     ex = max(mudam, key=lambda m: m["ganho"], default=None)
-    if ex:
+    if ex and ex["ganho"] > 0:
         print(f"\nexemplo ({nomes.get(ex['b']['pdf_id'], '')[:40]}, p{ex['b']['page_number']}, +{ex['ganho']} células):")
         print("  antes :", [l for l in ex["antigo"].splitlines() if l.startswith("|")][2:4])
         print("  depois:", [l for l in ex["novo"]["md"].splitlines() if l.startswith("|")][2:4])
+    latex = [m for m in mudam if "\\" in m["antigo"]]
+    print(f"\ncom LaTeX cru no texto antigo: {len(latex)} tabela(s)")
+    if latex:
+        m = max(latex, key=lambda m: m["antigo"].count("\\"))
+        print(f"exemplo ({nomes.get(m['b']['pdf_id'], '')[:40]}, p{m['b']['page_number']}):")
+        print("  antes :", [l for l in m["antigo"].splitlines() if l.startswith("|")][0][:160])
+        print("  depois:", [l for l in m["novo"]["md"].splitlines() if l.startswith("|")][0][:160])
 
+    docs_mudam = [pid for pid, v in docs_md.items() if v[1] != v[0]]
+    revetorizar = sorted(set(por_doc) | set(docs_mudam))
+    print(f"\ndocumento inteiro muda em {len(docs_mudam)} documento(s); vetorizar de novo: {len(revetorizar)}")
     if not aplicar:
         print("\nsimulação: nada foi gravado. Para gravar: python scripts/refazer_tabelas.py --aplicar")
         return
 
-    copia = RAIZ.parent / "backups" / f"tabelas_antes_{datetime.now():%Y%m%d-%H%M%S}.json"
+    copia = BACKUPS / f"tabelas_antes_{datetime.now():%Y%m%d-%H%M%S}.json"
     copia.parent.mkdir(parents=True, exist_ok=True)
     copia.write_text(json.dumps({
         "blocos": [{"id": m["b"]["id"], "markdown_text": m["b"]["markdown_text"], "layout": m["b"]["layout"]} for m in mudam],
-        "pdfs": [{"id": pid, "markdown": docs_md[pid][0]} for pid in por_doc]}, ensure_ascii=False), encoding="utf-8")
+        "pdfs": [{"id": pid, "markdown": docs_md[pid][0]} for pid in docs_mudam]}, ensure_ascii=False), encoding="utf-8")
     print(f"\ncópia de segurança: {copia}")
 
     for k, m in enumerate(mudam, 1):
@@ -151,13 +192,11 @@ def main() -> None:
         sb.table("page_blocks").update({"markdown_text": m["novo"]["md"], "layout": lay}).eq("id", m["b"]["id"]).execute()
         if k % 50 == 0:
             print(f"  {k}/{len(mudam)} tabelas gravadas")
-    for pid, (velho, novo_doc, achou, _) in docs_md.items():
-        if achou and novo_doc != velho:
-            sb.table("pdfs").update({"markdown": novo_doc}).eq("id", pid).execute()
-    print(f"gravado: {len(mudam)} tabelas e o documento inteiro de "
-          f"{sum(1 for v in docs_md.values() if v[2])} documentos")
+    for pid in docs_mudam:
+        sb.table("pdfs").update({"markdown": docs_md[pid][1]}).eq("id", pid).execute()
+    print(f"gravado: {len(mudam)} tabelas e o documento inteiro de {len(docs_mudam)} documentos")
     print("\nvetorizar de novo (substituindo) estes documentos:")
-    print(",".join(sorted(por_doc)))
+    print(",".join(revetorizar))
 
 
 if __name__ == "__main__":

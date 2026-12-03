@@ -206,7 +206,7 @@ def limpar_figura(mdk):
     (diagramas de reação + gráfico). A descrição PT vem da LEGENDA (associada em exportar_pdf)."""
     if not mdk: return ""
     t = re.sub(r'!\[[^\]]*\]\([^)]*\)', '', mdk)          # remove ![alt](img)
-    t = re.sub(r'\$\s*\$', ' ', t)                        # remove $ $ vazios
+    t = _tab_html.texto_legivel(t)                        # LaTeX ($..$, <math>, <sup>) -> texto; $ $ vazios saem
     _seen = set()
     def _dedup(m):
         k = re.sub(r'\s+', '', m.group())
@@ -356,7 +356,14 @@ def chandra_raw(pil):
 def _div_para_texto(div):
     inner = div.decode_contents()
     inner = limpar_sup_sub(inner)                       # <sup>/<sub> -> unicode (+ química)
-    return BeautifulSoup(inner, 'html.parser').get_text(' ', strip=True)
+    soup = BeautifulSoup(inner, 'html.parser')
+    # LaTeX que o Chandra marca com <math>: vira texto ("mmolc dm⁻³", "P ≤ 0.05"); fórmula
+    # com fração/raiz fica entre $...$. Antes a marca sumia no get_text e o código ficava
+    # solto na frase ("\text{ mmol}_c"). smooth() cola o texto no vizinho: "(P ≤ 0.05)".
+    for m in soup.find_all('math'):
+        m.replace_with(_tab_html.latex_para_texto(m.get_text('')))
+    soup.smooth()
+    return soup.get_text(' ', strip=True)
 
 def blocos_chandra(im_hi, regioes=None, raw_pronto=None):
     """Cada <div data-bbox data-label> do Chandra vira um bloco. AUTO-CALIBRA a bbox.

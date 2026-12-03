@@ -447,6 +447,7 @@
   .leg-tabela tbody tr:hover td{background:var(--laranja-bg);}
   .leg-tabela td:first-child,.leg-tabela th:first-child{text-align:left;font-weight:500;}
   .leg-formula{background:#f6f8fa;border:1px solid var(--borda);border-radius:8px;padding:16px;font-family:'Cambria','Georgia',serif;font-size:16px;text-align:center;color:#111;line-height:1.7;}
+  .leg-eq{font-family:'Cambria','Georgia',serif;font-size:14px;color:#111;}
   .leg-fig .crop{position:relative;overflow:hidden;border:1px solid var(--borda);border-radius:8px;background:#fff;margin-bottom:8px;}
   .leg-fig .crop img{position:absolute;max-width:none;}
   .leg-fig .desc{font-size:11.5px;color:var(--cinza);line-height:1.55;}
@@ -3159,11 +3160,47 @@ async function abrirConfigs(){
 /* ── metadados ── */
 
 /* ── ABA LEGÍVEL (visual; o Markdown é o que vai pro vetor) ── */
+/* \frac{a}{b} -> (a)/(b) mesmo com chave dentro ("\frac{Y_{UR} - Y_0}{Y_{AN} - Y_0}"); a
+   regex de latexLegivel só pega fração sem chave dentro e deixava "Y_URY_AN" colado */
+function fracLegivel(s){
+  s = String(s||'');
+  function grupo(i){
+    for(var j=i, p=0; j<s.length; j++){
+      if(s[j]==='{') p++;
+      else if(s[j]==='}'){ p--; if(!p) return [s.slice(i+1,j), j+1]; }
+    }
+    return null;
+  }
+  for(var n=0; n<50; n++){
+    var m=/\\[dt]?frac\s*\{/.exec(s); if(!m) break;
+    var a=grupo(m.index+m[0].length-1); if(!a) break;
+    var k=a[1]; while(s[k]===' ') k++;
+    var b=(s[k]==='{') ? grupo(k) : null; if(!b) break;
+    s=s.slice(0,m.index)+'('+a[0]+')/('+b[0]+')'+s.slice(b[1]);
+  }
+  return s;
+}
+/* Bloco de texto: a equação que ocupa o bloco vem em LaTeX entre $...$ (ver texto_legivel em
+   extractor/tabela_html.py) e é desenhada como as fórmulas; o resto sai escapado como antes.
+   Só conta $...$ com comando LaTeX dentro: "AU$ 500 ... AU$ 60" é dinheiro. */
+var RE_EQ_TEXTO = /\$([^$\n]*\\[^$\n]*)\$/g;
+function textoLegivel(md){
+  var s=String(md||""), out="", k=0, m;
+  RE_EQ_TEXTO.lastIndex=0;
+  while((m=RE_EQ_TEXTO.exec(s))){
+    out += esc(s.slice(k,m.index)) + '<span class="leg-eq">'+latexLegivel(esc(m[1]))+'</span>';
+    k = m.index+m[0].length;
+  }
+  return out + esc(s.slice(k));
+}
 function latexLegivel(s){
-  s = String(s||'').replace(/```[a-z]*|```/g,'');
+  s = fracLegivel(String(s||'').replace(/```[a-z]*|```/g,''));
   s = s.split('$$').join('').split('$').join('');
   s = s.replace(/^#+\s*/gm,'').trim();
-  var M=[['\\cdot','·'],['\\times','×'],['\\pm','±'],['\\rightarrow','→'],['\\to','→'],
+  // ambiente (\begin{aligned}) e o & de alinhamento não aparecem; \\ vira quebra mais abaixo
+  s = s.replace(/\\(?:begin|end)\{[^}]*\}/g,' ').replace(/&(?:amp;)?(?=\s*(?:[=<>]|&lt;|&gt;))/g,'');
+  var M=[['\\ldots','…'],['\\cdots','…'],['\\dots','…'],['\\ln','ln '],['\\log','log '],['\\exp','exp '],
+         ['\\cdot','·'],['\\times','×'],['\\pm','±'],['\\rightarrow','→'],['\\to','→'],
          ['\\leq','≤'],['\\geq','≥'],['\\approx','≈'],['\\neq','≠'],['\\alpha','α'],
          ['\\beta','β'],['\\gamma','γ'],['\\theta','θ'],['\\mu','µ'],['\\Delta','Δ'],
          ['\\sum','Σ'],['\\sqrt','√'],['\\,',' '],['\\;',' '],['\\!',''],
@@ -3180,7 +3217,7 @@ function latexLegivel(s){
 }
 /* converte LaTeX de reações químicas p/ legível (setas, cases, text, sub/sup) */
 function latexReacao(s){
-  s = String(s||'');
+  s = fracLegivel(String(s||''));
   s = s.replace(/\\xrightarrow\s*(\{[^}]*\})?/g,' → ').replace(/\\xleftarrow\s*(\{[^}]*\})?/g,' ← ');
   s = s.replace(/\\longrightarrow/g,' → ').replace(/\\longleftarrow/g,' ← ');
   s = s.replace(/\\rightarrow/g,'→').replace(/\\leftarrow/g,'←').replace(/\\to\b/g,'→');
@@ -3226,9 +3263,16 @@ function cropFig(pg, b){
 }
 function tabelaOk(h){
   if(!h || h.indexOf('</table>') < 0) return false;
-  if(h.indexOf('&lt;') >= 0 || h.indexOf('&gt;') >= 0) return false;   // tags escapadas = Chandra quebrou
+  // tag de tabela escapada = Chandra quebrou. "&lt;" sozinho não: é o "< 23" de uma célula,
+  // e recusar por isso jogava 212 tabelas boas para o desenho achatado do tabela_json
+  if(/&lt;\/?(table|thead|tbody|tr|td|th)\b/i.test(h)) return false;
   var o=(h.match(/<td/g)||[]).length, c=(h.match(/<\/td>/g)||[]).length;
   return Math.abs(o-c) <= 1;
+}
+// O Chandra escreve unidade e símbolo da célula em LaTeX dentro de <math> ("\text{g kg}^{-1}",
+// "\pm 0.9"); o navegador mostrava o código cru. Desenha com a mesma conversão das fórmulas.
+function tabelaLegivel(h){
+  return String(h||"").replace(/<math\b[^>]*>([\s\S]*?)<\/math>/gi, function(_, t){ return latexLegivel(t); });
 }
 function buildTable(cols, rows){
   if(!cols || !cols.length){ cols = Object.keys(rows[0]||{}); }
@@ -3266,7 +3310,7 @@ function renderLegivel(pg){
     var inner='<span class="leg-tag">'+(TAGS[b.tipo]||b.tipo)+(it.showPg?' · pág '+pgx.n:'')+'</span>';
     if(b.tipo==="tabela"){
       if(b.tabela_titulo) inner+='<div class="leg-cap">'+esc(b.tabela_titulo)+'</div>';
-      if(tabelaOk(b.tabela_html)) inner+='<div class="leg-tabela">'+b.tabela_html+'</div>';
+      if(tabelaOk(b.tabela_html)) inner+='<div class="leg-tabela">'+tabelaLegivel(b.tabela_html)+'</div>';
       else if(b.tabela_json && b.tabela_json.length) inner+=buildTable(b.tabela_colunas,b.tabela_json);
       else inner+='<div class="leg-p">'+esc(b.md||"")+'</div>';
     } else if(b.tipo==="formula"){
@@ -3274,7 +3318,9 @@ function renderLegivel(pg){
     } else if(b.tipo==="grafico"||b.tipo==="foto"){
       inner+=cropFig(pgx,b)+'<div class="desc">'+figLegivel(b.md||"")+'</div>';
     } else {
-      inner+='<div class="leg-p">'+esc(b.md||"")+'</div>';
+      // com equação desenhada, a edição (2 cliques) abre o texto original, com o LaTeX
+      var eq = RE_EQ_TEXTO.test(b.md||""); RE_EQ_TEXTO.lastIndex=0;
+      inner+='<div class="leg-p"'+(eq?' data-md="'+esc(b.md).replace(/"/g,'&quot;')+'"':'')+'>'+textoLegivel(b.md||"")+'</div>';
     }
     body+='<div class="leg-block'+(b._novo?' novo':'')+'" data-id="'+b.id+'">'+inner+'</div>';
   });
@@ -3286,6 +3332,7 @@ function ativarEdicaoLegivel(){
     cont.title="clique 2× para editar";
     cont.addEventListener("dblclick",function(){
       if(cont.getAttribute("contenteditable")==="true") return;
+      if(cont.dataset.md!=null) cont.textContent=cont.dataset.md;   // edita o LaTeX, não o desenho
       cont.setAttribute("contenteditable","true"); cont.focus();
       var sel=window.getSelection(), r=document.createRange(); r.selectNodeContents(cont); sel.removeAllRanges(); sel.addRange(r);
     });
