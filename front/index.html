@@ -88,6 +88,7 @@
   .vet-metodo{border:1px solid var(--borda);border-radius:12px;padding:14px 16px;}
   .vet-metodo h4{font-size:13px;margin-bottom:4px;}
   .vet-chip{display:inline-block;padding:1px 7px;border-radius:9px;font-size:10.5px;font-weight:700;margin-left:4px;background:#eef2ff;color:#3730a3;}
+  .vet-chip.nao-aprov{background:#fdecec;color:#b42318;}
   .vet-tab-wrap{max-height:460px;overflow:auto;border:1px solid var(--borda);border-radius:10px;margin-top:10px;}
   .vet-tab-wrap .up-tab{margin-top:0;}
   .vet-tab-wrap thead th{position:sticky;top:0;background:#fff;z-index:1;}
@@ -716,10 +717,15 @@
     <div class="up-card" id="ext-escolha">
       <h3>Escolha os PDFs</h3>
       <div class="up-sub">Só os que ainda não foram extraídos. Os pedidos na Home com <b>Solicitar extração</b> aparecem
-        primeiro e já vêm marcados. Até 50 por lote.</div>
+        primeiro e já vêm marcados. Até 50 por lote. O que a Squad 1 não aprovou aparece com o status dela em vermelho
+        e só vai se você marcar.</div>
       <div class="vet-barra">
         <button class="filtro" id="ef-sol" onclick="extFiltro('sol')">Solicitados</button>
         <button class="filtro ativo" id="ef-todos" onclick="extFiltro('todos')">Todos a extrair</button>
+        <select id="ext-aprov" onchange="extRender()" style="min-width:0;font-weight:500" title="Status na curadoria da Squad 1">
+          <option value="todos">Curadoria: todos</option>
+          <option value="sim">Só aprovados pela Squad 1</option>
+          <option value="nao">Só sem aprovação</option></select>
         <input id="ext-busca" placeholder="buscar título ou arquivo" oninput="extRender()" style="flex:1;min-width:160px">
       </div>
       <div class="vet-tab-wrap" id="ext-docs"><div class="md-vazio">Carregando…</div></div>
@@ -839,11 +845,16 @@
     <div class="up-card">
       <h3>2. Escolha os documentos</h3>
       <div class="up-sub">Só documentos já extraídos. Quando o texto foi corrigido à mão na tela Analisar,
-        é a versão corrigida que vai para o Qdrant.</div>
+        é a versão corrigida que vai para o Qdrant. O que a Squad 1 não aprovou aparece com o status dela
+        em vermelho e pode ser marcado; para deixá-los de fora do "selecionar todos", filtre só os aprovados.</div>
       <div class="vet-barra">
         <button class="filtro ativo" id="vf-nao" onclick="vetFiltro('nao')">Não vetorizados nesta coleção</button>
         <button class="filtro" id="vf-sim" onclick="vetFiltro('sim')">Já vetorizados</button>
         <button class="filtro" id="vf-todos" onclick="vetFiltro('todos')">Todos</button>
+        <select id="vet-aprov" onchange="vetRender()" style="min-width:0;font-weight:500" title="Status na curadoria da Squad 1">
+          <option value="todos">Curadoria: todos</option>
+          <option value="sim">Só aprovados pela Squad 1</option>
+          <option value="nao">Só sem aprovação</option></select>
         <input id="vet-busca" placeholder="buscar título ou arquivo" oninput="vetRender()" style="flex:1;min-width:160px">
       </div>
       <div class="vet-tab-wrap" id="vet-docs"></div>
@@ -1037,7 +1048,11 @@ function _slugDe(f){ return String(f||"").replace(/\.pdf$/i,""); }
 function _utc(iso){ return !iso ? null : (/(Z|[+-]\d\d:?\d\d)$/i.test(iso) ? iso : iso+"Z"); }
 /* mesma regra de api/curadoria.py: sem status (anterior à curadoria) vale; com
    status, só "Aprovado..." segue para extração e vetorização */
-function foraDoFluxo(st){ st=String(st||"").trim().toLowerCase(); return !!st && st.indexOf("aprovad")!==0; }
+/* a curadoria não aprovou ("Analisado por IA", "Pendente", "Rejeitado"...): só marca;
+   extração e vetorização mostram o status e deixam escolher (mesma regra de api/curadoria.py) */
+function naoAprovado(st){ st=String(st||"").trim().toLowerCase(); return !!st && st.indexOf("aprovad")!==0; }
+var DICA_NAO_APROV=". Sem aprovação da Squad 1: dá para extrair e vetorizar se você escolher.";
+function chipNaoAprov(st){ return '<span class="vet-chip nao-aprov" title="Status na curadoria: '+esc(st)+DICA_NAO_APROV+'">'+esc(String(st).toLowerCase())+' na curadoria</span>'; }
 /* campo de metadado com valor de verdade ("-" e "N/A" da curadoria não contam) */
 function _vale(v){ v=String(v==null?"":v).trim(); return !!v && v!=="-" && v.toUpperCase()!=="N/A"; }
 function _autoresCurto(m, n){ return _vale(m.autores) ? m.autores.split(",").slice(0,n).join(",")+" et al." : ""; }
@@ -1071,7 +1086,7 @@ async function carregarDocumentos(){
     aprovado:d.approved, extraido:d.extracted, vetorizado:d.vectorized,
     criado_em:d.created_at||null, extraido_em:_utc(d.extracted_at),
     na_fila:!!d.extraction_requested_at,
-    curadoria:d.curation_status||"", fora:foraDoFluxo(d.curation_status)
+    curadoria:d.curation_status||"", nao_aprov:naoAprovado(d.curation_status)
   }));
   // o painel mostrava "0 EXTRAIDOS" mesmo com tudo extraido: os conjuntos
   // nasciam vazios e so' eram preenchidos ao abrir um documento na sessao
@@ -1189,13 +1204,14 @@ function renderHome(){
   // "16/230 aprovados" dava a entender que so' 16 foram aprovados. O total da
   // curadoria virou indicador proprio, e os demais mostram progresso sobre o
   // que de fato esta' aqui.
-  // documento que a curadoria deixou de aprovar fica no banco, marcado, mas
-  // não conta como baixado: senão dava "230 de 227"
-  var noBanco=IDX.filter(function(d){ return !d.fora; }).length, nFora=IDX.length-noBanco;
+  // documento sem aprovação na curadoria continua no acervo, marcado. Desde que a
+  // Squad 1 trocou "Aprovado por IA" por "Analisado por IA" (05/12/2026), quase
+  // nada está aprovado lá, então "N de aprovados" deixou de fazer sentido
+  var nNao=IDX.filter(function(d){ return d.nao_aprov; }).length;
   el("badge-curad").textContent = TOTAL_CURADORIA || "-";
-  el("badge-total").textContent = TOTAL_CURADORIA ? (noBanco+" de "+TOTAL_CURADORIA) : String(noBanco);
-  el("badge-total-l").textContent = "Baixados aqui"+(nFora ? " (+"+nFora+" rejeitado"+(nFora>1?"s":"")+" na curadoria)" : "");
-  el("badge-ext").textContent   = extraidos.size+" de "+noBanco;
+  el("badge-total").textContent = String(IDX.length);
+  el("badge-total-l").textContent = "Baixados aqui"+(nNao ? " ("+nNao+" sem aprovação na curadoria)" : "");
+  el("badge-ext").textContent   = extraidos.size+" de "+IDX.length;
   const lista = el("lista"); lista.innerHTML="";
   lista.className = "lista" + (viewMode==="grade" ? " grade" : "");
   el("view-home").classList.toggle("grade-mode", viewMode==="grade");
@@ -1220,7 +1236,7 @@ function renderHome(){
           <div class="card-g-meta">${[_autoresCurto(m,1), m.ano, m.periodico].filter(_vale).concat(["<b>"+d.n_paginas+"</b> páginas"]).join(" · ")}</div>
           <div class="card-g-chips">
             ${_vale(m.categoria)?`<span class="mini-chip cat">${m.categoria}</span>`:""}
-            ${ext?'<span class="mini-chip ok">extraído</span>':(d.na_fila?'<span class="mini-chip fila">na fila</span>':'')}${vet?'<span class="mini-chip vet">vetorizado</span>':''}${d.fora?'<span class="mini-chip rej" title="Status na curadoria: '+esc(d.curadoria)+'. Não vai para extração nem vetorização.">'+esc(d.curadoria.toLowerCase())+' na curadoria</span>':''}
+            ${ext?'<span class="mini-chip ok">extraído</span>':(d.na_fila?'<span class="mini-chip fila">na fila</span>':'')}${vet?'<span class="mini-chip vet">vetorizado</span>':''}${d.nao_aprov?'<span class="mini-chip rej" title="Status na curadoria: '+esc(d.curadoria)+DICA_NAO_APROV+'">'+esc(d.curadoria.toLowerCase())+' na curadoria</span>':''}
           </div>
           <button class="btn-abrir" onclick="abrirDoc(${i})" title="Abrir">Abrir
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>
@@ -1242,8 +1258,8 @@ function renderHome(){
             Parser: <b>${d.n_paginas}</b> páginas · <b>${r.tabelas}</b> tabelas · <b>${r.figuras}</b> figuras · <b>${r.formulas}</b> fórmulas</div>
         </div>
         <div class="stages" id="stages-${i}">
-          ${d.fora
-            ? `<div class="stg s1 rej" title="Status na curadoria: ${esc(d.curadoria)}. Não vai para extração nem vetorização."><div class="ico">✕</div><div class="txt">${esc(d.curadoria)}<br>Squad 1</div></div>`
+          ${d.nao_aprov
+            ? `<div class="stg s1 rej" title="Status na curadoria: ${esc(d.curadoria)}${DICA_NAO_APROV}"><div class="ico">✕</div><div class="txt">${esc(d.curadoria)}<br>Squad 1</div></div>`
             : `<div class="stg s1 on"><div class="ico">${ICO_APROV}</div><div class="txt">Aprovado<br>Squad 1</div></div>`}
           <span class="stg-seta">›</span>
           <div class="stg s2 ${ext?"on":""}"><div class="ico">${ICO_EXTR}</div><div class="txt">Extraído<br>parser</div></div>
@@ -1282,7 +1298,7 @@ function mostrarNaoExtraido(d, i){
     '<div style="padding:22px">'+
     '<div style="font-size:13px;line-height:1.7;color:#374151">'+
     '<b>'+esc(d.meta.titulo||d.arquivo)+'</b><br>'+
-    (d.n_paginas||0)+' páginas · aprovado pela Squad 1</div>'+
+    (d.n_paginas||0)+' páginas · '+(d.nao_aprov ? esc(d.curadoria)+' na Squad 1, sem aprovação' : 'aprovado pela Squad 1')+'</div>'+
     (fila
       ? '<div style="margin-top:16px;padding:12px 14px;background:#fef3c7;border:1px solid #fde68a;border-radius:9px;font-size:12.5px;color:#92400e">'+
         '<b>Extração solicitada.</b> Ele aparece marcado na aba <b>Extração</b>, pronto para ir no próximo lote; '+
@@ -1997,6 +2013,7 @@ function vetVisiveis(){
   return VET_DOCS.filter(function(d){
     if(VET_FILTRO==="nao"&&d.vetorizado) return false;
     if(VET_FILTRO==="sim"&&!d.vetorizado) return false;
+    if(!_aprovFiltro("vet-aprov", d.aprovado!==false)) return false;
     return !q||((d.titulo||"")+" "+d.arquivo).toLowerCase().indexOf(q)>=0;
   });
 }
@@ -2009,7 +2026,8 @@ function vetRender(){
     'onclick="vetTodos(this.checked)" title="selecionar os visíveis"></th><th>Documento</th><th>Ano</th><th>Pág.</th><th>Nesta coleção</th></tr></thead><tbody>'+
     v.map(function(d){
       return '<tr><td><input type="checkbox" data-id="'+esc(d.pdf_id)+'" '+(VET_SEL.has(d.pdf_id)?'checked ':'')+'onclick="vetSel(this)"></td>'+
-        '<td><div style="font-weight:600">'+esc((d.titulo||d.arquivo).slice(0,110))+(d.editado?'<span class="vet-chip" title="tem correção manual; ela é que vai para o Qdrant">editado</span>':'')+'</div>'+
+        '<td><div style="font-weight:600">'+esc((d.titulo||d.arquivo).slice(0,110))+(d.editado?'<span class="vet-chip" title="tem correção manual; ela é que vai para o Qdrant">editado</span>':'')+
+        (d.aprovado===false?chipNaoAprov(d.curadoria):'')+'</div>'+
         '<div style="color:var(--cinza);font-size:11.5px">'+esc(d.arquivo)+'</div></td>'+
         '<td>'+esc(d.ano||"-")+'</td><td>'+(d.paginas||"-")+'</td><td>'+_vetComo(d)+'</td></tr>';
     }).join("")+'</tbody></table>';
@@ -2023,8 +2041,10 @@ function vetSelInfo(){
   var ja=sel.filter(function(d){ return d.vetorizado; }).length;
   var pags=sel.reduce(function(a,d){ return a+(d.paginas||0); },0);
   var n=sel.length;
+  var semAprov=sel.filter(function(d){ return d.aprovado===false; }).length;
   el("vet-sel-info").innerHTML=!n?"Nenhum selecionado":
     ('<b>'+n+'</b> selecionado(s), '+pags+' páginas, para <b>'+esc(VET_COL)+'</b>'+
+     (semAprov?' <span style="color:#b42318">('+semAprov+' sem aprovação da Squad 1)</span>':'')+
      (ja?' <span style="color:#9a5b00">('+ja+' já estão nesta coleção e serão pulados, a menos que você peça para regravar)</span>':'')+
      (n>VET_MAX?' <span style="color:#b42318">máximo de '+VET_MAX+' por pacote</span>':''));
   var ok=n>0&&n<=VET_MAX;
@@ -2255,7 +2275,7 @@ async function extCarregar(){
 }
 /* pendentes: solicitados primeiro (o pedido mais antigo antes), depois os menores */
 function extPendentes(){
-  return IDX.filter(function(d){ return !d.extraido && !d.fora; }).sort(function(a,b){
+  return IDX.filter(function(d){ return !d.extraido; }).sort(function(a,b){
     var fa=EXT_FILA[a.id], fb=EXT_FILA[b.id];
     if(!!fa!==!!fb) return fa?-1:1;
     if(fa&&fb) return String(fa.extraction_requested_at).localeCompare(String(fb.extraction_requested_at));
@@ -2289,6 +2309,7 @@ function extVisiveis(){
   var q=(el("ext-busca").value||"").toLowerCase();
   return extPendentes().filter(function(d){
     if(EXT_FILTRO==="sol" && !EXT_FILA[d.id]) return false;
+    if(!_aprovFiltro("ext-aprov", !d.nao_aprov)) return false;
     return !q || (((d.meta&&d.meta.titulo)||"")+" "+d.arquivo).toLowerCase().indexOf(q)>=0;
   });
 }
@@ -2308,7 +2329,8 @@ function extRender(){
     v.map(function(d){
       var f=EXT_FILA[d.id];
       return '<tr><td><input type="checkbox" data-id="'+esc(d.id)+'" '+(EXT_SEL.has(d.id)?'checked ':'')+'onclick="extSel(this)"></td>'+
-        '<td><div style="font-weight:600">'+esc(((d.meta&&d.meta.titulo)||d.arquivo).slice(0,110))+'</div>'+
+        '<td><div style="font-weight:600">'+esc(((d.meta&&d.meta.titulo)||d.arquivo).slice(0,110))+
+        (d.nao_aprov?chipNaoAprov(d.curadoria):'')+'</div>'+
         '<div style="color:var(--cinza);font-size:11.5px">'+esc(d.arquivo)+'</div></td>'+
         '<td>'+esc((d.meta&&d.meta.ano)||"-")+'</td><td>'+(d.n_paginas||"-")+'</td>'+
         '<td>'+(f ? '<span class="up-st solicitado">solicitado</span><div style="color:var(--cinza);font-size:11.5px;margin-top:3px">por '+
@@ -2320,19 +2342,30 @@ function extRender(){
 function extSel(cb){ var id=cb.getAttribute("data-id"); if(cb.checked) EXT_SEL.add(id); else EXT_SEL.delete(id); extSelInfo(); }
 function extTodos(on){ extVisiveis().forEach(function(d){ if(on) EXT_SEL.add(d.id); else EXT_SEL.delete(d.id); }); extRender(); }
 function extLimparSel(){ EXT_SEL.clear(); extRender(); }
-/* o antigo "lote de N, menores antes", agora como atalho de seleção */
+/* o antigo "lote de N, menores antes", agora como atalho de seleção. Como o
+   lote automático do servidor: aprovados pela Squad 1 antes, rejeitado nunca;
+   respeita o filtro de curadoria, então "Só sem aprovação" marca só desses */
 function extMenores(){
   var n=Math.max(1, Math.min(EXT_MAX, parseInt(el("lote-qtd").value||"5",10)||5));
   EXT_SEL.clear();
-  extPendentes().slice().sort(function(a,b){ return (a.n_paginas||1e6)-(b.n_paginas||1e6); })
+  extPendentes().filter(function(d){
+      return !/^rejeitad/i.test((d.curadoria||"").trim()) && _aprovFiltro("ext-aprov", !d.nao_aprov); })
+    .sort(function(a,b){ return (a.nao_aprov-b.nao_aprov) || ((a.n_paginas||1e6)-(b.n_paginas||1e6)); })
     .slice(0,n).forEach(function(d){ EXT_SEL.add(d.id); });
   extFiltro("todos");
+}
+/* filtro "Curadoria" das abas Extração e Vetorização */
+function _aprovFiltro(id, aprovado){
+  var v=(el(id)||{}).value||"todos";
+  return v==="todos" || (v==="sim")===aprovado;
 }
 function extSelInfo(){
   var sel=extSelecionados(), n=sel.length;
   var pags=sel.reduce(function(a,d){ return a+(d.n_paginas||0); },0);
+  var semAprov=sel.filter(function(d){ return d.nao_aprov; }).length;
   el("ext-sel-info").innerHTML = !n ? "Nenhum selecionado" :
     '<b>'+n+'</b> selecionado(s), '+pags+' páginas, '+_horas(pags*SEG_POR_PAGINA)+' de GPU'+
+    (semAprov ? ' <span style="color:#b42318">('+semAprov+' sem aprovação da Squad 1)</span>' : '')+
     (n>EXT_MAX ? ' <span style="color:#b42318">máximo de '+EXT_MAX+' por lote</span>' : '');
   var b=el("btn-lote"); if(b) b.disabled = !n || n>EXT_MAX;
   var t=el("btn-lote-txt"); if(t) t.textContent = n ? "Baixar lote ("+n+")" : "Baixar lote";
@@ -2591,11 +2624,10 @@ function aplicarHero(){
 }
 function resumoHero(){
   var r=el("hero-resumo"); if(!r) return;
-  var noBanco=IDX.filter(function(d){ return !d.fora; }).length, nFora=IDX.length-noBanco;
+  var nNao=IDX.filter(function(d){ return d.nao_aprov; }).length;
   r.innerHTML =
-    (TOTAL_CURADORIA ? '<span><b>'+noBanco+'</b> de '+TOTAL_CURADORIA+' baixados</span>' :
-                       '<span><b>'+noBanco+'</b> documentos</span>')+
-    (nFora ? '<span><b>'+nFora+'</b> rejeitado'+(nFora>1?'s':'')+' na curadoria</span>' : '')+
+    '<span><b>'+IDX.length+'</b> documentos</span>'+
+    (nNao ? '<span><b>'+nNao+'</b> sem aprovação na curadoria</span>' : '')+
     '<span><b>'+extraidos.size+'</b> extraídos</span>';
 }
 function buscar(v){
@@ -3368,7 +3400,7 @@ function renderMeta(d){
       <div class="meta-stat"><b>${r.organicas}</b><span>Orgânicas</span></div>
       <div class="meta-stat"><b>${r.escaneadas}</b><span>Escaneadas</span></div>
     </div>
-    <div class="v" style="font-size:11.5px;color:var(--cinza)">Origem: API de Curadoria (Squad 1) · <b style="color:var(--verde)">aprovado</b>. Cada bloco tem bounding box e markdown (${lay.paginas.reduce((s,p)=>s+(p.blocos?p.blocos.length:0),0)} blocos no total). Pronto para vetorização híbrida na collection <code style="font-family:'Roboto Mono'">sb100</code>.</div>`;
+    <div class="v" style="font-size:11.5px;color:var(--cinza)">Origem: API de Curadoria (Squad 1) · ${d.nao_aprov ? '<b style="color:#b42318">'+esc(d.curadoria)+'</b>, sem aprovação' : '<b style="color:var(--verde)">aprovado</b>'}. Cada bloco tem bounding box e markdown (${lay.paginas.reduce((s,p)=>s+(p.blocos?p.blocos.length:0),0)} blocos no total). Pronto para vetorização híbrida na collection <code style="font-family:'Roboto Mono'">sb100</code>.</div>`;
 }
 /* ── adicionar (botão direito no Markdown) / excluir bloco ── */
 function adicionarBlocoMD(afterId){

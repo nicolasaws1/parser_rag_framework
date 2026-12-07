@@ -108,12 +108,19 @@ def aprovado(a: dict) -> bool:
     return texto(a.get("status")).lower().startswith("aprovad")
 
 
-def fora_do_fluxo(curation_status: str | None) -> bool:
-    """Documento do banco que a curadoria deixou de aprovar: não vai para lote
-    de extração nem para pacote de vetorização. Sem status (entrou antes da
-    curadoria existir) continua valendo."""
+def nao_aprovado(curation_status: str | None) -> bool:
+    """Documento do banco que a curadoria não aprova ("Analisado por IA",
+    "Pendente", "Rejeitado"...). Só marca: extração e vetorização mostram o
+    status e deixam a pessoa escolher. Até 05/12/2026 isso tirava o documento
+    das duas abas, e quando a Squad 1 trocou "Aprovado por IA" por "Analisado
+    por IA" quase o acervo inteiro sumiu delas. Sem status (entrou antes da
+    curadoria existir) conta como aprovado."""
     st = (curation_status or "").strip().lower()
     return bool(st) and not st.startswith("aprovad")
+
+
+def rejeitado(curation_status: str | None) -> bool:
+    return (curation_status or "").strip().lower().startswith("rejeitad")
 
 
 def _titulo(a: dict) -> str:

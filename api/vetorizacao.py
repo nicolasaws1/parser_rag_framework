@@ -273,10 +273,10 @@ def status_documentos(sb, colecao: str) -> list[dict]:
     """Documentos extraídos e a situação de cada um NESTA coleção."""
     pontos = pontos_por_documento(sb, colecao)
     novos = _NOVOS.get(colecao, {})
-    from api.curadoria import fora_do_fluxo
+    from api.curadoria import nao_aprovado
+    # todos os extraídos: o que a curadoria não aprovou aparece marcado
     pdfs = (sb.table("pdfs").select("id,pdf_file,total_pages,extracted,document_url,curation_status")
             .eq("extracted", True).execute().data)
-    pdfs = [p for p in pdfs if not fora_do_fluxo(p.get("curation_status"))]
     ids = [p["id"] for p in pdfs]
     metas = {m["pdf_id"]: m for m in sb.table("article_metadata")
              .select("pdf_id,title,year,category").in_("pdf_id", ids).execute().data}
@@ -306,6 +306,8 @@ def status_documentos(sb, colecao: str) -> list[dict]:
                      if r else ({"pendente": True} if p["id"] in novos
                                 else {"legado": True} if n else None)),
             "editado": p["id"] in editados,
+            "curadoria": p.get("curation_status") or "",
+            "aprovado": not nao_aprovado(p.get("curation_status")),
         })
     fora.sort(key=lambda d: (d["vetorizado"], (d["titulo"] or d["arquivo"]).lower()))
     return fora

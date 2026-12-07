@@ -113,15 +113,20 @@ def escolher_lote(sb, quantos: int, menores: bool = True,
     except Exception:
         cand = (sb.table("pdfs").select("id,pdf_file,total_pages")
                 .eq("extracted", False).execute().data)
-    from api.curadoria import fora_do_fluxo
-    cand = [c for c in cand if not fora_do_fluxo(c.get("curation_status"))]
+    from api.curadoria import nao_aprovado, rejeitado
     if ids:
+        # escolhidos a dedo: vale qualquer status de curadoria
         quer = set(ids)
         cand = [c for c in cand if c["id"] in quer]
+    else:
+        # escolha automática: o rejeitado na curadoria só vai se alguém marcar
+        cand = [c for c in cand if not rejeitado(c.get("curation_status"))]
     if so_solicitados:
         cand = [c for c in cand if c.get("extraction_requested_at")]
-    # sem páginas conhecidas vai para o fim nos dois sentidos
+    # pedidos primeiro, depois os aprovados na curadoria; sem páginas conhecidas
+    # vai para o fim nos dois sentidos
     cand.sort(key=lambda d: (not d.get("extraction_requested_at"),
+                             nao_aprovado(d.get("curation_status")),
                              (d.get("total_pages") or 10**6) if menores
                              else -(d.get("total_pages") or -1)))
     return cand[: max(1, min(quantos, MAX_LOTE))]
