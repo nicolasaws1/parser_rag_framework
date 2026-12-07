@@ -107,7 +107,7 @@ O computador com GPU, seja o Colab ou um servidor na nuvem, **não precisa do
 `.env`**. Tudo passa pela aba **Extração** do site:
 
 ```
-site --lote_....zip--> GPU --rodar_lote.py--> extracao_....zip --upload--> site --> banco
+site --lote_....zip--> GPU --rodar_lote.py--> cada documento, ao terminar --> site --> banco
 ```
 
 1. **Baixe um lote** na aba Extração. Escolha quantos documentos; os pedidos pelo
@@ -121,8 +121,11 @@ site --lote_....zip--> GPU --rodar_lote.py--> extracao_....zip --upload--> site 
    ```
 
    Com `--hibrido` usa o Docling nas páginas de texto.
-3. **Rode** até sair o `extracao_....zip`.
-4. **Envie** esse zip no painel. O site confere antes de gravar:
+3. **Rode.** Cada documento vai ao site sozinho assim que termina (envio
+   direto, abaixo): aparece uma linha `📤 no site: <slug>` e ele já está na
+   Home como extraído, enquanto o resto do lote segue.
+4. **Só se algum não foi**, sai um `extracao_....zip` com ele. Envie esse zip
+   no painel. O site confere antes de gravar, do mesmo jeito que no envio direto:
 
 | situação | o que acontece |
 |---|---|
@@ -139,8 +142,34 @@ Só `.zip` é aceito, e o conteúdo é conferido além da extensão: PDF renomea
 `.zip` é recusado, e zip com caminho `../` também. Limite de 600 MB por pacote.
 Só `admin` e `curador` veem o painel.
 
-Cada lote extrai na sua própria pasta (`lote_<id>/`). Se a sessão cair, rode de
-novo com o mesmo zip: o que já terminou é pulado.
+Cada lote extrai na sua própria pasta (`lote_<id>/`). **Se a sessão cair**, o
+que já terminou não se perde: cada documento foi para o site assim que acabou.
+Rode de novo com o mesmo zip, mesmo numa sessão nova do Colab: antes de
+começar, o `rodar_lote.py` pergunta ao site (`POST /api/extracao/direto/situacao`)
+quais documentos do lote já estão gravados, e esses nem voltam para a GPU. Só o
+documento que estava no meio quando caiu é extraído de novo, do começo.
+
+### Envio direto, documento a documento
+
+O zip de um lote inteiro passa fácil dos 100 MB que o Cloudflare aceita num
+envio (o de 05/12, com 15 artigos, deu 101,8 MB). Por isso o `rodar_lote.py`
+não espera o lote acabar:
+
+1. O `lote.json` vem com o endereço do site e um **ticket** assinado por ele.
+   O ticket vale 72 horas e só para os documentos daquele lote, e só enquanto
+   não foram extraídos. Não é chave do banco: o notebook continua sem nenhuma.
+2. Quando o extrator termina um documento, o `rodar_lote.py` pede ao site URLs
+   assinadas (`POST /api/extracao/direto/urls`) e sobe as páginas e os recortes
+   de figura **direto no bucket `images` do Supabase**, sem passar pelo site.
+3. Ao site vai só o texto (`POST /api/extracao/direto/concluir`, um zip com
+   `layout.json` e `document.md`). O site confere que toda página chegou ao
+   bucket e grava como no upload.
+
+Se o ticket venceu, o site não responde ou um documento é recusado, ele fica
+para o `extracao_....zip` do fim, que leva só o que não foi. `--sem-envio`
+(ou `ENVIAR_DIRETO = False` no notebook) desliga o envio e gera o zip inteiro.
+Zip acima de 100 MB: `python extractor/dividir_extracao.py <zip>` divide em
+partes de até 90 MB, cada documento inteiro numa parte.
 
 ### O caminho antigo, com `.env`
 
@@ -159,7 +188,7 @@ para o Supabase na célula 5:
 | `document.md` | coluna `pdfs.markdown` |
 | `layout.json` | uma linha por bloco em `page_blocks` |
 | `pages/*.jpg` | bucket `images`, em `<slug>/pages/` |
-| `figures/*.jpg` | **não sobe**; os recortes são gerados do PDF pelo `gerar_figuras.py` |
+| `figures/*.jpg` | bucket `images`, em `<slug>/figuras/` (recorte de 230 DPI, para a busca por imagem); figura sem recorte é cortada do PDF pelo `gerar_figuras` |
 
 Por isso o resultado aparece no site sem você copiar arquivo nenhum, tanto no
 local quanto no servidor: os dois leem o mesmo banco.

@@ -184,7 +184,10 @@ def extrair(site: Site, a, pasta: Path) -> None:
            *(["--layout", a.layout] if a.layout else []))
     resultado = pasta / lote.name.replace("lote_", "extracao_", 1)
     if not resultado.exists():
-        sys.exit(f"não achei {resultado}")
+        # o rodar_lote.py já mandou cada documento direto ao site e só gera o
+        # zip com o que não foi; sem zip, não sobrou nada
+        print("\nnada a enviar: os documentos já foram direto ao site (linhas 📤 acima)")
+        return
     print(f"\nenviando {resultado.name} ao site…")
     rel = gravar_extracao(site, resultado, a.substituir)
     print(f"{len(rel['gravados'])} gravado(s), {len(rel['pulados'])} pulado(s), "

@@ -3,10 +3,12 @@
 
 A extração roda onde há GPU (Colab, ou um servidor com placa). O que ela produz
 é uma pasta por documento com `layout.json`, `document.md` e `pages/`. Este
-módulo é o caminho de entrada desse material, e serve dois consumidores:
+módulo é o caminho de entrada desse material, e serve três consumidores:
 
     scripts/ingerir_extracao.py   quem roda o extrator ingere direto
     POST /api/extracao/upload     quem rodou no Colab envia o zip pelo site
+    POST /api/extracao/direto/*   o rodar_lote.py manda cada documento ao terminar
+                                  (imagens direto no bucket; ver o fim do arquivo)
 
 O segundo existe porque nem sempre quem extrai tem as chaves do banco à mão:
 baixa o notebook, roda, e manda o zip pela tela. Uma coisa a menos para
@@ -19,8 +21,13 @@ que pode ter sido curada à mão.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import io
 import json
+import os
+import time
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -132,8 +139,12 @@ def escolher_lote(sb, quantos: int, menores: bool = True,
     return cand[: max(1, min(quantos, MAX_LOTE))]
 
 
-def montar_lote(sb, docs: list[dict], quem: str) -> tuple[bytes, dict]:
-    """zip com pdfs/, metadados_api.json e lote.json. Devolve (bytes, resumo)."""
+def montar_lote(sb, docs: list[dict], quem: str, site: str | None = None) -> tuple[bytes, dict]:
+    """zip com pdfs/, metadados_api.json e lote.json. Devolve (bytes, resumo).
+
+    Com `site`, o lote.json leva também o endereço do site e o ticket do envio
+    direto (ver "envio direto do notebook", abaixo).
+    """
     ids = [d["id"] for d in docs]
     metas = {m["pdf_id"]: m for m in
              sb.table("article_metadata").select("*").in_("pdf_id", ids).execute().data}
@@ -141,6 +152,9 @@ def montar_lote(sb, docs: list[dict], quem: str) -> tuple[bytes, dict]:
     lote_id = datetime.now().strftime("%Y%m%d-%H%M") + "-" + uuid.uuid4().hex[:6]
     manifesto = {"lote": lote_id, "criado_em": datetime.now().isoformat(timespec="seconds"),
                  "criado_por": quem, "documentos": []}
+    if site:
+        ticket, ate = ticket_do_lote(lote_id, ids, quem)
+        manifesto["envio"] = {"site": site, "ticket": ticket, "valido_ate": ate}
     meta_extrator: dict[str, dict] = {}
     buf = io.BytesIO()
     faltaram = []
@@ -244,14 +258,28 @@ def _nada(**_):
     pass
 
 
-def ingerir_um(sb, pasta: Path, slug: str, pdf_id: str, avisar=_nada) -> dict:
+def ingerir_um(sb, pasta: Path, slug: str, pdf_id: str, avisar=_nada,
+               recortes_no_bucket: set[str] | None = None) -> dict:
     """Atualiza o documento no lugar. Não encosta em `article_metadata`.
 
     Apagar e recriar a linha de `pdfs` levaria junto, por cascata, os metadados
     vindos da API de curadoria — título, autores, DOI. Quem extrai não tem de
     onde repor isso.
+
+    Os recortes de figura do extrator (`figures/`) sobem para
+    `images/<slug>/figuras/`, e o bloco passa a apontar para eles.
+    `recortes_no_bucket` são os que o notebook já subiu direto.
     """
     lay = json.loads((pasta / slug / "layout.json").read_text(encoding="utf-8"))
+    recortes = set(recortes_no_bucket or ())
+    locais = sorted((pasta / slug / "figures").glob("*.jpg"))
+    for k, f in enumerate(locais, 1):
+        avisar(etapa="recortes de figura", feito=k, total=len(locais))
+        sb.storage.from_("images").upload(
+            f"{slug}/figuras/{f.name}", f.read_bytes(),
+            {"content-type": "image/jpeg", "upsert": "true"})
+        recortes.add(f.name)
+    n_recortes = usar_recortes(lay, slug, recortes)
     md = (pasta / slug / "document.md").read_text(encoding="utf-8")
     paginas = lay.get("paginas", [])
     agora = datetime.now().isoformat(timespec="seconds")
@@ -294,10 +322,28 @@ def ingerir_um(sb, pasta: Path, slug: str, pdf_id: str, avisar=_nada) -> dict:
     for i in range(0, len(blocos), 500):
         sb.table("page_blocks").insert(blocos[i:i + 500]).execute()
 
-    return {"paginas": len(imgs), "blocos": len(blocos)}
+    return {"paginas": len(imgs), "blocos": len(blocos),
+            "recortes_do_extrator": n_recortes}
 
 
 # ─────────────────────── recortes de figura ────────────────────────────────
+# Dois caminhos, e o primeiro tem preferência:
+#   1. o recorte que o extrator fez (230 DPI), que vem no mesmo pacote do
+#      layout.json: mesma corrida, então o nome `p3-b2.jpg` é deste bloco;
+#   2. sem ele, `gerar_figuras` recorta do PDF do bucket pela bbox do banco.
+# O que não pode é casar por nome um recorte de OUTRA corrida: a numeração dos
+# blocos muda entre corridas e a figura de um bloco iria parar em outro.
+
+def usar_recortes(lay: dict, slug: str, recortes: set[str]) -> int:
+    """Aponta o `fig` de cada bloco para o recorte do extrator no bucket."""
+    n = 0
+    for pg in lay.get("paginas", []):
+        for b in pg.get("blocos") or []:
+            f = b.get("fig") or ""
+            if f.startswith("figures/") and f.split("/", 1)[1] in recortes:
+                b["fig"] = f"{slug}/figuras/{f.split('/', 1)[1]}"
+                n += 1
+    return n
 
 def prefixo_do_documento(sb, pdf_id: str) -> str | None:
     """A pasta que as páginas já usam no bucket. As figuras vão ao lado delas, e
@@ -426,3 +472,155 @@ def processar(sb, pasta: Path, substituir: bool = False, avisar=_nada) -> dict:
 
     return {"gravados": gravados, "pulados": pulados, "falhas": falhas,
             "total": len(itens)}
+
+
+# ─────────────────── envio direto do notebook, por documento ────────────────
+# O zip inteiro de um lote passa fácil dos 100 MB que o Cloudflare deixa num
+# envio. Por isso o lote leva um ticket assinado pelo site, e o notebook, assim
+# que um documento termina:
+#   1. pede URLs assinadas e sobe as imagens (páginas e recortes de figura)
+#      DIRETO no bucket `images` do Supabase, sem passar pelo site;
+#   2. manda ao site só o texto (layout.json e document.md, poucos MB), e o site
+#      confere que as imagens chegaram e grava como no upload do zip.
+# O notebook continua sem chave nenhuma do banco: o ticket só vale para os
+# documentos daquele lote, só enquanto não foram extraídos, e vence.
+
+VALIDADE_TICKET_H = 72
+LIMITE_TEXTO = 64 * 1024 * 1024          # layout.json + document.md de um documento
+_ARQ_DIRETO = re.compile(r"^(pages|figures)/[A-Za-z0-9][A-Za-z0-9_-]*\.jpg$")
+
+
+def _segredo() -> bytes:
+    """Chave do ticket. Sai da chave de serviço, que só o servidor tem, para
+    não exigir variável nova no deploy; LOTE_SEGREDO, se existir, manda."""
+    base = os.environ.get("LOTE_SEGREDO") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or ""
+    if not base:
+        raise RuntimeError("sem LOTE_SEGREDO nem SUPABASE_SERVICE_ROLE_KEY para assinar o lote")
+    return hashlib.sha256(b"sb100-lote:" + base.encode()).digest()
+
+
+def _b64(b: bytes) -> str:
+    return base64.urlsafe_b64encode(b).decode().rstrip("=")
+
+
+def _de_b64(s: str) -> bytes:
+    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+
+def ticket_do_lote(lote: str, ids: list[str], quem: str,
+                   horas: int = VALIDADE_TICKET_H) -> tuple[str, str]:
+    """(ticket, válido até). O ticket diz quais documentos o lote pode gravar."""
+    exp = int(time.time()) + horas * 3600
+    corpo = json.dumps({"lote": lote, "ids": list(ids), "por": quem, "exp": exp},
+                       separators=(",", ":")).encode()
+    assinatura = hmac.new(_segredo(), corpo, hashlib.sha256).digest()
+    return (_b64(corpo) + "." + _b64(assinatura),
+            datetime.fromtimestamp(exp).isoformat(timespec="minutes"))
+
+
+def conferir_ticket(ticket: str, pdf_id: str | None = None) -> dict:
+    """O conteúdo do ticket, se ele vale (e vale para `pdf_id`, quando dado);
+    senão PermissionError."""
+    try:
+        corpo_b64, assinatura_b64 = (ticket or "").split(".")
+        corpo, assinatura = _de_b64(corpo_b64), _de_b64(assinatura_b64)
+    except Exception:
+        raise PermissionError("ticket do lote ilegível")
+    if not hmac.compare_digest(hmac.new(_segredo(), corpo, hashlib.sha256).digest(), assinatura):
+        raise PermissionError("ticket do lote não confere")
+    t = json.loads(corpo)
+    if t.get("exp", 0) < time.time():
+        raise PermissionError("o ticket deste lote venceu: envie o zip pela aba Extração")
+    if pdf_id is not None and pdf_id not in t.get("ids", []):
+        raise PermissionError("este documento não é deste lote")
+    return t
+
+
+def caminho_no_bucket(slug: str, arquivo: str) -> str:
+    """`pages/p001.jpg` -> `<slug>/pages/p001.jpg`; `figures/p3-b2.jpg` ->
+    `<slug>/figuras/p3-b2.jpg`, onde o site já guarda os recortes."""
+    if not _ARQ_DIRETO.match(arquivo or ""):
+        raise ValueError(f"arquivo fora do formato do extrator: {arquivo!r}")
+    pasta, nome = arquivo.split("/")
+    return f"{slug}/{'pages' if pasta == 'pages' else 'figuras'}/{nome}"
+
+
+def urls_de_envio(sb, slug: str, arquivos: list[str]) -> dict[str, str]:
+    """Uma URL assinada de upload por arquivo. Sobrescreve: se a sessão do Colab
+    caiu no meio de um documento, a nova rodada sobe tudo de novo por cima."""
+    from concurrent.futures import ThreadPoolExecutor
+    from storage3.types import CreateSignedUploadUrlOptions
+    caminhos = {a: caminho_no_bucket(slug, a) for a in arquivos}   # valida antes de assinar
+    bucket = sb.storage.from_("images")
+    opcoes = CreateSignedUploadUrlOptions(upsert="true")
+
+    def assinar(a: str) -> tuple[str, str]:
+        return a, bucket.create_signed_upload_url(caminhos[a], opcoes)["signed_url"]
+
+    with ThreadPoolExecutor(8) as ex:
+        return dict(ex.map(assinar, arquivos))
+
+
+def _no_bucket(sb, pasta: str) -> set[str]:
+    nomes, inicio = set(), 0
+    while True:
+        r = sb.storage.from_("images").list(pasta, {"limit": 1000, "offset": inicio})
+        nomes |= {x["name"] for x in r if x.get("name")}
+        if len(r) < 1000:
+            return nomes
+        inicio += 1000
+
+
+def abrir_texto(dados: bytes, slug: str, destino: Path) -> Path:
+    """Monta, a partir do zip só com layout.json e document.md, a mesma pasta
+    que um pacote de upload teria. Devolve a pasta do documento."""
+    if len(dados) > LIMITE_TEXTO:
+        raise ValueError(f"texto de {len(dados)/2**20:.0f} MB; o limite é "
+                         f"{LIMITE_TEXTO // 2**20} MB")
+    try:
+        z = zipfile.ZipFile(io.BytesIO(dados))
+    except zipfile.BadZipFile:
+        raise ValueError("não é um arquivo .zip válido")
+    doc = destino / slug
+    doc.mkdir(parents=True)
+    for nome in ARQUIVOS_OBRIGATORIOS:
+        try:
+            info = z.getinfo(nome)
+        except KeyError:
+            raise ValueError(f"falta {nome}")
+        if info.file_size > LIMITE_TEXTO:
+            raise ValueError(f"{nome} grande demais")
+        (doc / nome).write_bytes(z.read(info))
+    lay = json.loads((doc / "layout.json").read_text(encoding="utf-8"))
+    if lay.get("slug") != slug:
+        raise ValueError(f"o layout.json é de {lay.get('slug')!r}, não de {slug!r}")
+    return doc
+
+
+def gravar_direto(sb, pasta: Path, slug: str, pdf_id: str, pdf_file: str,
+                  enviados: list[str]) -> dict:
+    """Grava um documento cujas imagens o notebook já subiu.
+
+    Confere no bucket: toda página do layout.json precisa estar lá E ter sido
+    enviada nesta rodada (`enviados`, a lista do notebook). Recorte de figura
+    só vale se também foi desta rodada: um de rodada anterior, com outra
+    numeração, cairia no bloco errado.
+    """
+    lay = json.loads((pasta / slug / "layout.json").read_text(encoding="utf-8"))
+    mandados = set(enviados)
+    paginas = _no_bucket(sb, f"{slug}/pages")
+    faltam = [pg.get("img") for pg in lay.get("paginas", [])
+              if not pg.get("img") or pg["img"] not in mandados
+              or pg["img"].split("/")[-1] not in paginas]
+    if faltam:
+        raise ValueError(f"{len(faltam)} imagem(ns) de página não chegaram ao bucket "
+                         f"(a primeira: {faltam[0]}); nada gravado")
+    recortes = {a.split("/", 1)[1] for a in mandados if a.startswith("figures/")}
+    recortes &= _no_bucket(sb, f"{slug}/figuras")
+    r = ingerir_um(sb, pasta, slug, pdf_id, recortes_no_bucket=recortes)
+    try:
+        r["recortes_do_pdf"] = gerar_figuras(sb, pdf_id, pdf_file)
+    except Exception as e:
+        r["recortes_do_pdf"] = 0
+        r["aviso_figuras"] = str(e)[:120]
+    return r

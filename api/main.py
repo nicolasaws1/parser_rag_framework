@@ -9,6 +9,7 @@ Rodar:
     uvicorn api.main:app --reload
     # http://localhost:8000
 """
+import json
 import os
 import re
 from pathlib import Path
@@ -707,7 +708,7 @@ def extracao_lote(pedido: Request, quantos: int = 5, menores: bool = True,
     if not docs:
         raise HTTPException(404, "nenhum pedido de extração em aberto" if solicitados and not lista
                             else "não há documento pendente de extração")
-    dados, resumo = extracao.montar_lote(sb, docs, quem["email"])
+    dados, resumo = extracao.montar_lote(sb, docs, quem["email"], _endereco_do_site(pedido))
     registrar("extracao_solicitada", quem["email"], None,
               {"lote": resumo["lote"], "documentos": resumo["documentos"],
                "paginas": resumo["paginas"], "origem": "download de lote"},
@@ -821,6 +822,116 @@ def extracao_tarefa(tid: str, pedido: Request):
     if tid not in _TAREFAS:
         raise HTTPException(404, "tarefa não encontrada (o servidor reiniciou?)")
     return _TAREFAS[tid]
+
+
+# ── envio direto do notebook ─────────────────────────────────────────────────
+# Cada documento entra no site assim que o notebook termina de extraí-lo: as
+# imagens vão direto ao bucket por URL assinada, e por aqui passa só o texto.
+# Não há login no notebook; vale o ticket do lote.json (api/extracao.py).
+
+def _endereco_do_site(pedido: Request) -> str:
+    """O endereço que o notebook usa para falar com o site, gravado no lote.json."""
+    if os.environ.get("SB100_SITE"):
+        return os.environ["SB100_SITE"].rstrip("/")
+    host = (pedido.headers.get("x-forwarded-host") or pedido.headers.get("host") or "").split(",")[0].strip()
+    local = host.split(":")[0] in ("localhost", "127.0.0.1")
+    return f"{'http' if local else 'https'}://{host}"
+
+
+def _documento_do_ticket(ticket: str, pdf_id: str, slug: str) -> tuple[dict, dict]:
+    from api import extracao
+    try:
+        t = extracao.conferir_ticket(ticket, pdf_id)
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    achado = (sb.table("pdfs").select("id,pdf_file,extracted,extracted_at")
+              .eq("id", pdf_id).execute().data)
+    if not achado:
+        raise HTTPException(404, "o documento saiu do acervo")
+    linha = achado[0]
+    if extracao.slugify(linha["pdf_file"]) != slug:
+        raise HTTPException(422, f"o slug {slug!r} não é o deste documento")
+    if linha.get("extracted"):
+        # duplicata é recusada como no upload do zip: regravar apagaria uma
+        # extração que pode ter sido curada à mão
+        raise HTTPException(409, f"já extraído em {str(linha.get('extracted_at'))[:16]}")
+    return t, linha
+
+
+class PedidoSituacao(BaseModel):
+    ticket: str
+
+
+@app.post("/api/extracao/direto/situacao", tags=["extração"])
+def extracao_direto_situacao(p: PedidoSituacao, pedido: Request):
+    """Quais documentos do lote já estão extraídos no site. O notebook pergunta
+    antes de começar: se a sessão caiu e o lote roda de novo, não gasta GPU
+    com o que já entrou."""
+    from api import extracao
+    try:
+        t = extracao.conferir_ticket(p.ticket)
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    limitar(pedido, "leitura", f"situacao-{t.get('lote')}")
+    ids = t.get("ids") or []
+    linhas = sb.table("pdfs").select("id,extracted").in_("id", ids).execute().data if ids else []
+    return {"lote": t.get("lote"), "extraidos": [r["id"] for r in linhas if r.get("extracted")]}
+
+
+class PedidoUrlsEnvio(BaseModel):
+    ticket: str
+    pdf_id: str
+    slug: str
+    arquivos: list[str]
+
+
+@app.post("/api/extracao/direto/urls", tags=["extração"])
+def extracao_direto_urls(p: PedidoUrlsEnvio, pedido: Request):
+    """URLs assinadas para o notebook subir as imagens de UM documento direto
+    no bucket `images` (até 200 por pedido)."""
+    from api import extracao
+    _documento_do_ticket(p.ticket, p.pdf_id, p.slug)
+    limitar(pedido, "edicao", f"direto-{p.pdf_id}")
+    if not 1 <= len(p.arquivos) <= 200:
+        raise HTTPException(422, "mande de 1 a 200 arquivos por pedido")
+    try:
+        return {"urls": extracao.urls_de_envio(sb, p.slug, p.arquivos)}
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.post("/api/extracao/direto/concluir", tags=["extração"])
+def extracao_direto_concluir(pedido: Request, ticket: str = Form(...), pdf_id: str = Form(...),
+                             slug: str = Form(...), enviados: str = Form(...),
+                             arquivo: UploadFile = File(...)):
+    """Grava UM documento cujas imagens já estão no bucket. `arquivo` é um zip
+    só com layout.json e document.md; `enviados`, a lista (JSON) do que o
+    notebook subiu nesta rodada."""
+    import shutil, tempfile
+    from api import extracao
+    t, linha = _documento_do_ticket(ticket, pdf_id, slug)
+    limitar(pedido, "edicao", f"direto-{pdf_id}")
+    try:
+        lista = json.loads(enviados)
+        assert isinstance(lista, list) and all(isinstance(x, str) for x in lista)
+    except Exception:
+        raise HTTPException(422, "`enviados` precisa ser uma lista JSON de caminhos")
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        extracao.abrir_texto(arquivo.file.read(extracao.LIMITE_TEXTO + 1), slug, tmp)
+        rel = extracao.gravar_direto(sb, tmp, slug, pdf_id, linha["pdf_file"], lista)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    _fig.esquecer()
+    registrar("pdf_ingerido", t.get("por"), pdf_id,
+              {"origem": "envio direto do notebook", "lote": t.get("lote"),
+               "paginas": rel.get("paginas"), "blocos": rel.get("blocos"),
+               "recortes_do_extrator": rel.get("recortes_do_extrator"),
+               "recortes_do_pdf": rel.get("recortes_do_pdf")},
+              pedido.client.host if pedido.client else None)
+    return {"slug": slug, "pdf_id": pdf_id, **rel}
 
 
 # ── vetorização ──────────────────────────────────────────────────────────────

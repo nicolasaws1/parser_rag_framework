@@ -759,11 +759,12 @@
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             extrator_lote.ipynb</button></div>
         <div class="up-passo"><b>3. RODE NA GPU</b>
-          A célula 2 pede o <code>lote_….zip</code>. Rode até a 4, que baixa o
-          <code>extracao_….zip</code>. Sem servidor de notebook: <code>python extractor/rodar_lote.py lote_….zip</code></div>
-        <div class="up-passo"><b>4. ENVIE O RESULTADO</b>
-          Arraste o <code>extracao_….zip</code> abaixo. É o único formato aceito. Os documentos
-          aparecem na Home como extraídos.</div>
+          A célula 2 pede o <code>lote_….zip</code>. Cada artigo entra no site sozinho
+          assim que termina de extrair e aparece na Home como extraído.
+          Sem servidor de notebook: <code>python extractor/rodar_lote.py lote_….zip</code></div>
+        <div class="up-passo"><b>4. SÓ SE ALGUM NÃO FOI</b>
+          A célula 4 baixa um <code>extracao_….zip</code> com o que não conseguiu ir
+          (ticket do lote vencido, site fora do ar). Arraste esse zip abaixo.</div>
       </div>
       <input type="file" id="up-arquivo" accept=".zip,application/zip" style="display:none" onchange="upEscolher(this.files[0])">
       <div class="up-zona" id="up-zona" onclick="el('up-arquivo').click()">
