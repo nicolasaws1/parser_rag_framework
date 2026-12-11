@@ -112,6 +112,9 @@ def _resumo(rel: dict, chave: str = "arquivo") -> None:
     for g in rel.get("pulados", []) + rel.get("falhas", []) + rel.get("recusados", []):
         print(f"  {g.get('situacao', 'recusado'):<9} {g.get(chave) or g.get('slug') or g.get('pdf_id')}"
               f": {g.get('motivo', '')}")
+    for e in rel.get("graficos_recusados", []):
+        print(f"  gráfico   {e.get('arquivo') or e.get('pdf_id')} {e.get('bloco')} (pág. {e.get('pagina')})"
+              f": {e.get('codigo')}: {e.get('motivo', '')}")
 
 
 _REENVIAR = ("Mandar de novo é seguro (o que já entrou é pulado):\n"

@@ -50,7 +50,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
-from api import chunker  # noqa: E402
+from api import chunker, graficos  # noqa: E402
 
 DIM = 1024
 NOME_DENSO, NOME_ESPARSO = "vetor_denso", "vetor_esparso"
@@ -220,8 +220,15 @@ def main() -> None:
     for i, d in enumerate(pendentes, 1):
         t0 = time.time()
         paginas = json.loads((trab / "docs" / d["slug"] / "blocos.json").read_text(encoding="utf-8"))
+        recusados: list[dict] = []
         trechos = chunker.gerar_chunks(paginas, ck["tamanho"], ck["sobreposicao"], estrategia,
-                                       embed_fn=getattr(emb, "matriz", None))
+                                       embed_fn=getattr(emb, "matriz", None), recusados=recusados)
+        # vai no pacote.json da saída: o site mostra ao conferir e ao gravar
+        d["graficos_recusados"] = recusados
+        (partes / f"{d['pdf_id']}.recusados.json").write_text(
+            json.dumps(recusados, ensure_ascii=False), encoding="utf-8")
+        for e in recusados:
+            print(f"  [{i}/{len(pendentes)}] gráfico recusado: {graficos.linha(e)}")
         if not trechos:
             print(f"  [{i}/{len(pendentes)}] {d['pdf_file'][:50]}: sem texto, pulado")
             continue
@@ -268,6 +275,14 @@ def main() -> None:
             if parte.exists():
                 for linha in open(parte, encoding="utf-8"):
                     f.write(linha); n += 1
+    fora = 0
+    for d in man["documentos"]:          # inclui os calculados numa sessão anterior
+        rf = partes / f"{d['pdf_id']}.recusados.json"
+        if rf.exists():
+            d["graficos_recusados"] = json.loads(rf.read_text(encoding="utf-8"))
+            fora += len(d["graficos_recusados"])
+    if fora:
+        print(f"\n{fora} gráfico(s) recusado(s): ficaram fora, com o código em pacote.json")
     (saida / "pacote.json").write_text(json.dumps(man, ensure_ascii=False, indent=1), encoding="utf-8")
     zipado = Path(shutil.make_archive(str(pasta_base() / f"vetores_{man['pacote']}"), "zip", saida))
     print(f"\n{n} trechos em {time.time() - t_total:.0f}s")

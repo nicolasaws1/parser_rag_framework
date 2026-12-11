@@ -2068,7 +2068,10 @@ async function vetBaixarPacote(){
     var nome=((r.headers.get("Content-Disposition")||"").match(/filename="([^"]+)"/)||[])[1]||"pacote.zip";
     var a=document.createElement("a"); a.href=URL.createObjectURL(await r.blob()); a.download=nome;
     document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
-    el("vet-pacote-info").innerHTML="<b>"+esc(nome)+"</b><br>"+ids.length+" documento(s) para "+esc(VET_COL);
+    var gA=r.headers.get("X-Graficos-Aceitos"), gR=+(r.headers.get("X-Graficos-Recusados")||0);
+    el("vet-pacote-info").innerHTML="<b>"+esc(nome)+"</b><br>"+ids.length+" documento(s) para "+esc(VET_COL)+
+      (gA!==null?"<br>Gráficos: "+esc(gA)+" entram"+(gR?', <b style="color:#b42318">'+gR+" recusado(s)</b> ("+
+        esc(r.headers.get("X-Graficos-Codigos")||"")+"). Detalhe no log, evento grafico_recusado.":""):"");
   }catch(e){ el("vet-pacote-info").textContent="Falhou: "+e.message; }
   b.disabled=false;
 }
@@ -2094,6 +2097,15 @@ function _vetTabela(itens){
         '<td><span class="up-st '+st+'">'+(_VET_ROT[st]||st)+'</span></td><td style="color:var(--cinza)">'+esc(det)+'</td></tr>';
     }).join("")+'</tbody></table>';
 }
+function _vetGraficos(lista){
+  if(!lista||!lista.length) return "";
+  return '<div style="font-size:12.5px;color:#b42318;margin-top:10px"><b>'+lista.length+' gráfico(s) recusado(s)</b>: ficaram fora da vetorização.</div>'+
+    '<table class="up-tab"><thead><tr><th>Documento</th><th>Página</th><th>Bloco</th><th>Código</th><th>Motivo</th></tr></thead><tbody>'+
+    lista.map(function(e){
+      return '<tr><td>'+esc(e.arquivo||e.pdf_id||"?")+'</td><td>'+esc(e.pagina==null?"-":e.pagina)+'</td><td>'+esc(e.bloco||"-")+
+        '</td><td><code>'+esc(e.codigo)+'</code></td><td style="color:var(--cinza)">'+esc(e.motivo||"")+'</td></tr>';
+    }).join("")+'</tbody></table>';
+}
 async function vetEscolher(f){
   el("vet-arquivo").value="";
   if(!f) return;
@@ -2115,7 +2127,7 @@ async function vetEscolher(f){
       (ruim?', <b style="color:#b42318">'+ruim+' com problema</b>':'')+'</div>'+
       (outra?'<div style="font-size:12.5px;color:#9a5b00;margin-top:4px">O pacote foi feito para '+esc(j.colecao)+', não para a coleção escolhida acima ('+esc(VET_COL)+'). Vale a do pacote.</div>':'')+
       (j.avisos||[]).map(function(a){ return '<div style="font-size:12.5px;color:#9a5b00;margin-top:4px">'+esc(a)+'</div>'; }).join("")+
-      _vetTabela(it)+
+      _vetTabela(it)+_vetGraficos(j.graficos_recusados)+
       '<div class="up-acoes">'+
         (dup?'<label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="vet-subst"> '+
           'Também regravar '+(dup===1?'o documento que já está':'os '+dup+' que já estão')+' na coleção <span style="color:var(--cinza)">(apaga os pontos atuais dele, inclusive os dos scripts antigos)</span></label>':'')+
@@ -2141,7 +2153,7 @@ async function vetGravar(){
 function _vetResumo(j){
   var linhas=(j.gravados||[]).map(function(g){ g._gravado=true; return g; }).concat(j.pulados||[]).concat(j.falhas||[]);
   el("vet-resultado").innerHTML='<div style="margin-top:16px;font-size:13px">Coleção <b>'+esc(j.colecao)+'</b>: <b>'+
-    (j.gravados||[]).length+' gravado(s)</b>, '+(j.pulados||[]).length+' pulado(s), '+(j.falhas||[]).length+' com problema.</div>'+_vetTabela(linhas);
+    (j.gravados||[]).length+' gravado(s)</b>, '+(j.pulados||[]).length+' pulado(s), '+(j.falhas||[]).length+' com problema.</div>'+_vetTabela(linhas)+_vetGraficos(j.graficos_recusados);
   if((j.gravados||[]).length){ VET_SEL.clear(); vetCarregarColecoes(j.colecao); carregarDocumentos(); }
 }
 async function vetCarregarPendentes(){

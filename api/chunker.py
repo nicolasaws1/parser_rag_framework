@@ -7,7 +7,8 @@ Regras (definidas para o SB100 Squad 2):
               cortadas no último espaço antes do limite
     tabela    inteira, nunca cortada, por maior que seja
     figura    inteira: legenda do autor + descrição gerada, com o caminho
-              do recorte no payload ("1 gráfico vale mais que 1.000 palavras")
+              do recorte no payload ("1 gráfico vale mais que 1.000 palavras").
+              Gráfico fora dos formatos aceitos é recusado (api/graficos.py)
 
 Tabela e figura não interrompem o texto corrido: um parágrafo que continua
 depois de uma tabela segue no mesmo fluxo, e a tabela vira um trecho à parte.
@@ -48,6 +49,8 @@ import html
 import re
 import uuid
 from html.parser import HTMLParser
+
+from api import graficos
 
 VERSAO = "sb100-chunker-1"          # a estratégia `blocos`; não mudar: entra no id dos pontos
 VERSAO_LANGCHAIN = "sb100-chunker-2"
@@ -309,7 +312,7 @@ def _semantic(texto: str, tamanho: int, sobreposicao: int, embed_fn) -> list[tup
 
 def gerar_chunks(paginas: list[dict], tamanho: int = TAMANHO,
                  sobreposicao: int = SOBREPOSICAO, estrategia: str | None = None,
-                 embed_fn=None) -> list[dict]:
+                 embed_fn=None, recusados: list | None = None) -> list[dict]:
     """Trechos na ordem de leitura. Cada um:
 
         {"indice", "tipo": texto|tabela|figura, "texto", "pagina",
@@ -317,6 +320,9 @@ def gerar_chunks(paginas: list[dict], tamanho: int = TAMANHO,
 
     `estrategia` muda só o texto corrido (ver o topo do arquivo). `embed_fn`
     (lista de textos -> matriz de vetores) só é usada pela `semantic`.
+
+    Gráfico fora dos formatos aceitos (api/graficos.py) não vira trecho. Se
+    `recusados` for uma lista, recebe o erro de cada um, com o código.
     """
     if sobreposicao >= tamanho:
         raise ValueError("a sobreposição precisa ser menor que o tamanho")
@@ -360,11 +366,17 @@ def gerar_chunks(paginas: list[dict], tamanho: int = TAMANHO,
                 if legenda and desc.startswith(legenda):
                     desc = desc[len(legenda):].strip()
                 txt = "\n\n".join(x for x in (legenda, desc) if x)
+                erro = graficos.validar(b, n)      # só olha `grafico`; foto passa
+                if erro and recusados is not None:
+                    recusados.append(erro)
                 if txt or b.get("fig"):
-                    inteiros.append({"tipo": "figura", "texto": txt, "pagina": n,
-                                     "paginas": [n], "blocos": [b.get("id")],
-                                     "figura": b.get("fig"), "legenda": legenda or None,
-                                     "tipo_figura": tipo, "_pos": pos})
+                    c = {"tipo": "figura", "texto": txt, "pagina": n,
+                         "paginas": [n], "blocos": [b.get("id")],
+                         "figura": b.get("fig"), "legenda": legenda or None,
+                         "tipo_figura": tipo, "_pos": pos}
+                    if erro:
+                        c["_recusado"] = True
+                    inteiros.append(c)
                 continue
             txt = _limpo(md)
             if not txt:
@@ -414,7 +426,9 @@ def gerar_chunks(paginas: list[dict], tamanho: int = TAMANHO,
     for i, c in enumerate(todos):
         c.pop("_pos", None)
         c["indice"] = i
-    return todos
+    # o gráfico recusado sai depois de numerar: o índice dele fica vago, e os
+    # trechos seguintes (texto, tabela, foto) mantêm o id que sempre tiveram
+    return [c for c in todos if not c.pop("_recusado", False)]
 
 
 # ───────────────────────────── payload ──────────────────────────────────────

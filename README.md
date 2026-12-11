@@ -102,13 +102,51 @@ Cada figura do artigo (gráfico, diagrama, foto, micrografia) vira um trecho pr�
  page_blocks      block_type (grafico | foto), layout.caption, layout.fig, markdown_text
         │         a correção feita à mão na tela Analisar vale por cima da extração
         ▼
- vetorização      api/chunker.py: um trecho por figura, inteiro: legenda + descrição
+ vetorização      api/graficos.py confere cada gráfico; o recusado fica fora, com código
+        │         api/chunker.py: um trecho por figura, inteiro: legenda + descrição
         │         vetor denso (Qwen3-Embedding-0.6B) e esparso (opensearch neural sparse)
         ▼
  Qdrant           ponto com tipo=figura, e o recorte, a legenda e o tipo no payload
 ```
 
 O recorte gravado não vem da pasta da extração: vem do PDF guardado no bucket `pdfs`, cortado pela bbox do próprio `page_blocks`. A numeração dos blocos muda entre corridas, e casar por nome de arquivo colaria o recorte de uma figura no bloco de outra.
+
+### Formatos de gráfico aceitos
+
+Gráfico, no SB100, é dado plotado (linha, barra, dispersão, pizza, boxplot), esquema, diagrama ou fluxograma. Fotografia, micrografia, gel e imagem sem dado são `foto`. A entrada de um gráfico na vetorização é sempre um bloco de figura de um documento extraído: não há envio de imagem avulsa.
+
+| Formato | Como o bloco chega | Como sai no Qdrant |
+|---|---|---|
+| Gráfico com recorte | `tipo` `grafico`, `id` `pN-bM` da própria página, recorte JPEG ou PNG (`.jpg`, `.jpeg`, `.png`) no bucket `images`, em `<pasta do documento>/figuras/pN-bM.<ext>`, com o mesmo `pN-bM` do bloco. Legenda e descrição são opcionais | um ponto com `figura` apontando para o recorte |
+| Gráfico sem recorte | `tipo` `grafico`, `id` `pN-bM` e legenda ou descrição. É a figura que o Chandra achou sem o YOLO ter marcado a região | um ponto com `figura: null` |
+
+A regra está em `api/graficos.py` e vale igual no site (ao montar o pacote) e na GPU (ao fatiar), porque os dois usam o mesmo `api/chunker.py`. Só olha blocos `grafico`: texto, tabela e foto seguem como antes.
+
+### Gráfico recusado: códigos e diagnóstico
+
+Gráfico fora dos formatos aceitos não vira ponto. Cada recusa tem um código fixo:
+
+| Código | Quando | O que fazer |
+|---|---|---|
+| `GRAFICO_SEM_ID` | o bloco não tem `id` no formato `pN-bM` | refazer a extração do documento |
+| `GRAFICO_ID_PAGINA` | o `id` é de outra página | refazer a extração do documento |
+| `GRAFICO_VAZIO` | sem recorte, sem legenda e sem descrição | conferir o bloco na tela Analisar |
+| `GRAFICO_RECORTE_LOCAL` | o recorte aponta para a pasta local da extração (`figures/...`), que não existe no bucket | `python scripts/gerar_figuras.py --aplicar --doc <documento>` |
+| `GRAFICO_RECORTE_FORMATO` | o recorte não é `.jpg`, `.jpeg` nem `.png` | `python scripts/gerar_figuras.py --refazer --aplicar --doc <documento>` |
+| `GRAFICO_RECORTE_CAMINHO` | o recorte não está em `<pasta do documento>/figuras/` | `python scripts/gerar_figuras.py --refazer --aplicar --doc <documento>` |
+| `GRAFICO_RECORTE_OUTRO_BLOCO` | o nome do recorte é de outro bloco, ou seja, a imagem é de outra figura | `python scripts/gerar_figuras.py --refazer --aplicar --doc <documento>` |
+
+Onde a recusa aparece:
+
+- **Antes de vetorizar:** `POST /api/vetorizacao/graficos` com `{"ids": [...]}` devolve, por documento, os gráficos aceitos e os recusados, com código e motivo. Só lê.
+- **Ao baixar o pacote:** a aba Vetorização mostra quantos gráficos entram e os códigos dos recusados (cabeçalhos `X-Graficos-Aceitos`, `X-Graficos-Recusados` e `X-Graficos-Codigos`). O `pacote.json` leva o relatório de cada documento em `graficos`.
+- **No log de auditoria:** um evento `grafico_recusado` por gráfico, com coleção, pacote, documento, página, bloco, código e motivo. Consulta: `GET /api/log?evento=grafico_recusado`.
+- **Na GPU:** o `rodar_vetorizacao.py` imprime uma linha por gráfico recusado e grava a lista em `graficos_recusados`, no `pacote.json` do `vetores_….zip`.
+- **Ao conferir e gravar os vetores:** a aba Vetorização mostra a tabela dos gráficos que ficaram fora.
+
+Falha que não é do gráfico (o modelo, o Qdrant) continua registrada por documento, na tabela `vectorizations` (`ok` e `erro`). Na vetorização pelo próprio site, a falha da tarefa também vai ao log, como evento `vetorizacao_falhou`.
+
+O índice de um gráfico recusado fica vago. O id de cada ponto sai da posição do trecho no documento, então tirar o gráfico e renumerar mudaria o id dos trechos de texto, tabela e foto que vêm depois dele.
 
 ### O trecho de figura
 
@@ -118,6 +156,7 @@ O recorte gravado não vem da pasta da extração: vem do PDF guardado no bucket
 | O texto vetorizado é a legenda do autor seguida da descrição do Chandra. A legenda está no idioma do artigo e a descrição em inglês, e as duas juntas casam com mais perguntas. | `api/chunker.py`, `gerar_chunks` |
 | A legenda vai na frente. O vetor esparso lê só os primeiros 512 tokens, então o que fica de fora dele é o fim da descrição. | `vetorizador/embeddings.py` |
 | Figura com recorte entra mesmo sem legenda e sem descrição. | `api/chunker.py`, `gerar_chunks` |
+| Gráfico fora dos formatos aceitos não entra; o índice dele fica vago. | `api/graficos.py`, `validar`; `api/chunker.py`, `gerar_chunks` |
 | O tipo vem da coluna `block_type`, que é a que `reclassificar_figuras.py` corrige. | `api/vetorizacao.py`, `paginas_do_documento` |
 
 Campos do payload de um ponto de figura, além dos comuns a todo trecho:
@@ -140,7 +179,7 @@ Figura nova não tem passo à parte: ela segue o caminho do documento.
 1. **Extrair.** Pela aba Extração, por `python sb100.py --site <endereço> extrair` ou pelo Colab. O extrator detecta, descreve e classifica cada figura.
 2. **Gravar a extração.** O upload da aba Extração, o `sb100.py` e o `python scripts/ingerir_extracao.py <pasta>` fazem o mesmo: ligam as legendas e geram os recortes logo depois de gravar os blocos. Se um recorte falhar, o aviso aparece na tela e no terminal, e o documento fica gravado sem os recortes que faltaram.
 3. **Conferir.** `python scripts/gerar_figuras.py` lista as figuras sem recorte; com `--aplicar`, gera e grava. Na tela Analisar, confira o recorte e o texto de cada figura: o texto corrigido ali é o que vai para o Qdrant.
-4. **Vetorizar.** Na aba Vetorização, com o filtro "Não vetorizados nesta coleção", ou por `python sb100.py --site <endereço> vetorizar --colecao <coleção>`. Cada figura vira um ponto.
+4. **Vetorizar.** Na aba Vetorização, com o filtro "Não vetorizados nesta coleção", ou por `python sb100.py --site <endereço> vetorizar --colecao <coleção>`. Cada figura vira um ponto. Ao baixar o pacote, a tela diz quantos gráficos entram e quais foram recusados.
 
 ### Acervo já extraído
 
@@ -164,6 +203,12 @@ QDRANT_API_KEY=... python vetorizador/rodar_vetorizacao.py pacote_….zip --envi
 - Figura que o Chandra acha na página sem que o YOLO tenha marcado a região é classificada pelo texto, como na regra antiga.
 - Imagem sem dado (logo, capa de revista, retrato) entra na busca como figura. Não há filtro para ela.
 - O vetor esparso lê só os primeiros 512 tokens do trecho. Em descrição longa, o fim fica de fora dele, mas continua inteiro no payload.
+- A conferência de gráfico olha o caminho do recorte, não abre a imagem. Um recorte que sumiu do bucket passa.
+- Em documento com edição manual, vale o recorte gravado na edição. O `gerar_figuras.py` corrige só o `page_blocks`, então um caminho antigo dentro da edição continua lá até alguém corrigir a página na tela Analisar.
+- Só `grafico` é conferido. `foto` segue a regra antiga, sem conferência: estender a regra a ela muda outro tipo de conteúdo e precisa ser aprovado.
+- O site e a GPU precisam rodar o mesmo código. Se a GPU rodar uma versão anterior a esta regra, o gráfico que o site apontou como recusado entra mesmo assim. O relatório do pacote continua avisando.
+- A descrição do gráfico é a do Chandra, e a regra não mede a qualidade dela. O erro típico é acertar o valor e errar a estrutura (painel, série, eixo); ver [`docs/pesquisa-visao-graficos.md`](docs/pesquisa-visao-graficos.md).
+- Gráfico só entra como parte de um documento extraído. Não há rota para enviar uma imagem de gráfico avulsa.
 
 ## Estrutura do repositório
 
@@ -174,6 +219,7 @@ api/                         API FastAPI (servidor sem GPU)
   curadoria.py               ponte com a API de curadoria da Squad 01
   extracao.py                lote para a GPU e conferência/gravação do zip de extração devolvido
   legendas.py                liga cada figura à legenda do autor, pela posição na página
+  graficos.py                formatos de gráfico aceitos na vetorização e códigos de recusa
   chunker.py                 fatiamento (1024 caracteres, 20% de sobreposição, tabela e figura inteiras)
   vetorizacao.py             coleções do Qdrant, pacote para a GPU, conferência/gravação dos vetores
 front/
@@ -200,6 +246,7 @@ scripts/                     operação do acervo e do banco
   gerar_figuras.py           gera os recortes de figura e os liga ao bloco
   associar_legendas.py       liga as figuras já extraídas à legenda do autor, pela posição na página
   reclassificar_figuras.py   corrige figuras marcadas como gráfico que são fotografia
+  testar_graficos.py         testa a entrada de gráficos na vetorização (sem rede)
   limpar_orfaos.py           remove imagens do bucket sem referência
   checar_tudo.py             roda todas as conferências e devolve um veredito
   checar_rls.py, checar_deploy.py, testar_acesso.py, diag_supabase.py, inspect_schema.py
@@ -296,7 +343,7 @@ Todas as rotas exigem login, exceto `/api/health` e `/api/health/vivo`. A docume
 | Auditoria | `POST`, `GET /api/log` (o autor vem do token, não do cliente) |
 | Extração | `POST /api/document/{id}/extrair`, `GET /api/fila`, `POST /api/worker/heartbeat`, `GET /api/worker` |
 | Extração por pacote | `GET /api/extracao/lote`, `GET /api/extracao/notebook.ipynb`, `POST /api/extracao/conferir`, `POST /api/extracao/upload` |
-| Vetorização | `GET`, `POST /api/vetorizacao/colecoes`, `GET /api/vetorizacao/documentos`, `POST /api/vetorizacao/pacote`, `GET /api/vetorizacao/notebook.ipynb`, `GET /api/vetorizacao/pendentes`, `POST /api/vetorizacao/confirmar`, `POST /api/vetorizacao/conferir`, `POST /api/vetorizacao/upload`, `GET /api/vetorizacao/capacidade`, `POST /api/vetorizacao/no-site` |
+| Vetorização | `GET`, `POST /api/vetorizacao/colecoes`, `GET /api/vetorizacao/documentos`, `POST /api/vetorizacao/pacote`, `GET /api/vetorizacao/notebook.ipynb`, `GET /api/vetorizacao/pendentes`, `POST /api/vetorizacao/confirmar`, `POST /api/vetorizacao/conferir`, `POST /api/vetorizacao/upload`, `GET /api/vetorizacao/capacidade`, `POST /api/vetorizacao/no-site`, `POST /api/vetorizacao/graficos` |
 | Curadoria | `GET /api/curadoria/ultima`, `POST /api/curadoria/sincronizar` |
 | Equipe | `POST /api/auth/login`, `GET`, `PATCH /api/auth/eu`, `GET`, `POST /api/equipe`, `PATCH`, `DELETE /api/equipe/{uid}` |
 

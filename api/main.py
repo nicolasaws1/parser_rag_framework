@@ -1027,11 +1027,42 @@ def vet_pacote(ped: PedidoPacote, pedido: Request):
         dados, resumo = _vet().montar_pacote(sb, ped.colecao, ped.ids, quem["email"])
     except ValueError as e:
         raise HTTPException(400, str(e))
+    ip = pedido.client.host if pedido.client else None
+    recusados = resumo.pop("graficos_recusados")
     registrar("extracao_solicitada", quem["email"], None,
-              {"acao": "pacote_vetorizacao", **resumo},
-              pedido.client.host if pedido.client else None)
+              {"acao": "pacote_vetorizacao", **resumo, "graficos_recusados": len(recusados)}, ip)
+    _registrar_recusados(recusados, quem["email"], resumo["colecao"], resumo["pacote"], ip)
     return Response(dados, media_type="application/zip", headers={
-        "Content-Disposition": f'attachment; filename="pacote_{resumo["pacote"]}.zip"'})
+        "Content-Disposition": f'attachment; filename="pacote_{resumo["pacote"]}.zip"',
+        "X-Graficos-Aceitos": str(resumo["graficos_aceitos"]),
+        "X-Graficos-Recusados": str(len(recusados)),
+        "X-Graficos-Codigos": ",".join(sorted({e["codigo"] for e in recusados}))})
+
+
+def _registrar_recusados(recusados: list[dict], ator, colecao, pacote, ip) -> None:
+    """Um evento `grafico_recusado` por gráfico, com o código: é o registro
+    para diagnóstico. Consulta: GET /api/log?evento=grafico_recusado."""
+    for e in recusados:
+        registrar("grafico_recusado", ator, e.get("pdf_id"),
+                  {"colecao": colecao, "pacote": pacote, "arquivo": e.get("arquivo"),
+                   "pagina": e.get("pagina"), "bloco": e.get("bloco"), "figura": e.get("figura"),
+                   "codigo": e["codigo"], "motivo": e["motivo"]}, ip)
+
+
+class PedidoGraficos(BaseModel):
+    ids: list[str]
+
+
+@app.post("/api/vetorizacao/graficos", tags=["vetorização"])
+def vet_graficos(ped: PedidoGraficos, pedido: Request):
+    """Confere os gráficos dos documentos antes de vetorizar: quais entram e
+    quais são recusados, com código e motivo. Só lê. Mesma regra do pacote e
+    da GPU (api/graficos.py)."""
+    auth.exigir_usuario(pedido, sb)
+    try:
+        return _vet().conferir_graficos(sb, ped.ids)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 @app.get("/api/vetorizacao/notebook.ipynb", tags=["vetorização"])
@@ -1141,12 +1172,16 @@ def vet_no_site(ped: PedidoPacote, pedido: Request):
     tid = _uuid.uuid4().hex[:10]
     _TAREFAS[tid] = {"estado": "montando pacote", "colecao": ped.colecao,
                      "documentos": len(ped.ids), "por": quem["email"]}
+    ip = pedido.client.host if pedido.client else None
 
     def correr():
         t = _TAREFAS[tid]
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 dados, resumo = _vet().montar_pacote(sb, ped.colecao, ped.ids, quem["email"])
+                recusados = resumo.pop("graficos_recusados")
+                t["graficos"] = {"aceitos": resumo["graficos_aceitos"], "recusados": recusados}
+                _registrar_recusados(recusados, quem["email"], ped.colecao, resumo["pacote"], ip)
                 zp = Path(tmp) / "pacote.zip"
                 zp.write_bytes(dados)
                 t["estado"] = "calculando embeddings"
@@ -1162,6 +1197,11 @@ def vet_no_site(ped: PedidoPacote, pedido: Request):
         except Exception as e:
             t["estado"] = "falhou"
             t["erro"] = str(e)[:300]
+            # a tarefa vive só na memória; o log guarda a falha depois de um reinício
+            print(f"[vetorizacao] tarefa {tid} falhou: {t['erro']}")
+            registrar("vetorizacao_falhou", quem["email"], None,
+                      {"tarefa": tid, "colecao": ped.colecao, "ids": ped.ids[:50],
+                       "erro": t["erro"]}, ip)
 
     threading.Thread(target=correr, daemon=True).start()
     return {"tarefa": tid, **_TAREFAS[tid]}

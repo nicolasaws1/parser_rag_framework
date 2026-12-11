@@ -40,7 +40,7 @@ from typing import Any
 
 import httpx
 
-from api import chunker
+from api import chunker, graficos
 
 MODELO_DENSO = "Qwen/Qwen3-Embedding-0.6B"
 MODELO_ESPARSO = "opensearch-project/opensearch-neural-sparse-encoding-doc-v2-distill"
@@ -410,6 +410,7 @@ def montar_pacote(sb, colecao: str, ids: list[str], quem: str) -> tuple[bytes, d
            # só a URL: a chave quem tem é quem roda, e ela não viaja no pacote
            "qdrant_url": _qd()[0]}
     buf = io.BytesIO()
+    aceitos, recusados = 0, []
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for p in pdfs:
             paginas, origem = paginas_do_documento(sb, p["id"])
@@ -418,14 +419,47 @@ def montar_pacote(sb, colecao: str, ids: list[str], quem: str) -> tuple[bytes, d
             slug = p["pdf_file"].removesuffix(".pdf")
             z.writestr(f"docs/{slug}/blocos.json", json.dumps(paginas, ensure_ascii=False))
             z.writestr(f"docs/{slug}/{slug}.md", _md(paginas, m.get("title") or slug))
+            # o pacote leva todos os blocos; a GPU recusa os mesmos gráficos que
+            # este relatório aponta, pela mesma regra (chunker -> graficos)
+            g = graficos.conferir(paginas)
+            aceitos += len(g["aceitos"])
+            recusados += [{**e, "pdf_id": p["id"], "arquivo": p["pdf_file"]} for e in g["recusados"]]
             man["documentos"].append({
                 "pdf_id": p["id"], "pdf_file": p["pdf_file"], "slug": slug,
                 "file": p.get("document_url") or p["pdf_file"],
                 "paginas": p["total_pages"], "origem_texto": origem, "metadados": m,
-                "extraido_em": _utc(p.get("extracted_at"))})
+                "extraido_em": _utc(p.get("extracted_at")),
+                "graficos": {"aceitos": len(g["aceitos"]), "recusados": g["recusados"]}})
         z.writestr("pacote.json", json.dumps(man, ensure_ascii=False, indent=1))
     return buf.getvalue(), {"pacote": pacote, "documentos": len(man["documentos"]),
-                            "colecao": colecao, "estrategia": estrategia}
+                            "colecao": colecao, "estrategia": estrategia,
+                            "graficos_aceitos": aceitos, "graficos_recusados": recusados}
+
+
+def conferir_graficos(sb, ids: list[str]) -> dict:
+    """Os gráficos dos documentos escolhidos: quais entram na vetorização e
+    quais são recusados, com o código. Só lê; é a mesma regra do pacote."""
+    if not ids:
+        raise ValueError("escolha ao menos um documento")
+    if len(ids) > MAX_PACOTE:
+        raise ValueError(f"no máximo {MAX_PACOTE} documentos por consulta")
+    pdfs = {p["id"]: p for p in sb.table("pdfs").select("id,pdf_file,extracted")
+            .in_("id", ids).execute().data}
+    docs, aceitos, recusados = [], 0, 0
+    for pid in ids:
+        p = pdfs.get(pid)
+        if not p:
+            docs.append({"pdf_id": pid, "erro": "documento não encontrado"})
+            continue
+        if not p["extracted"]:
+            docs.append({"pdf_id": pid, "arquivo": p["pdf_file"], "erro": "ainda não extraído"})
+            continue
+        g = graficos.conferir(paginas_do_documento(sb, pid)[0])
+        aceitos += len(g["aceitos"])
+        recusados += len(g["recusados"])
+        docs.append({"pdf_id": pid, "arquivo": p["pdf_file"], **g})
+    return {"documentos": docs, "aceitos": aceitos, "recusados": recusados,
+            "codigos": graficos.CODIGOS}
 
 
 # ───────────────────────── vetores de volta ─────────────────────────────────
@@ -518,7 +552,20 @@ def conferir_vetores(sb, pasta: Path, colecao: str | None = None) -> dict:
             it.update(situacao="novo")
         itens.append(it)
     return {"colecao": col, "pacote": man.get("pacote"), "avisos": avisos, "itens": itens,
-            "chunk": man.get("chunk"), "modelos": man.get("modelos")}
+            "chunk": man.get("chunk"), "modelos": man.get("modelos"),
+            "graficos_recusados": graficos_recusados_do_pacote(man)}
+
+
+def graficos_recusados_do_pacote(man: dict) -> list[dict]:
+    """Os gráficos que ficaram fora, como a GPU os relatou (ou, em pacote de
+    script antigo, como o site os apontou ao montar)."""
+    fora = []
+    for d in man.get("documentos", []):
+        lista = d.get("graficos_recusados")
+        if lista is None:
+            lista = (d.get("graficos") or {}).get("recusados") or []
+        fora += [{**e, "pdf_id": d.get("pdf_id"), "arquivo": d.get("pdf_file")} for e in lista]
+    return fora
 
 
 def importar_vetores(sb, pasta: Path, substituir: bool = False,
@@ -575,7 +622,7 @@ def importar_vetores(sb, pasta: Path, substituir: bool = False,
                 pass
     _CACHE.pop(col, None)
     return {"colecao": col, "gravados": gravados, "pulados": pulados, "falhas": falhas,
-            "avisos": rel["avisos"]}
+            "avisos": rel["avisos"], "graficos_recusados": rel["graficos_recusados"]}
 
 
 # ─────────────── gravados direto pela GPU: confirmar no site ─────────────────
