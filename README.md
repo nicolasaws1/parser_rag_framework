@@ -215,11 +215,13 @@ QDRANT_API_KEY=... python vetorizador/rodar_vetorizacao.py pacote_….zip --envi
 ```
 api/                         API FastAPI (servidor sem GPU)
   main.py                    rotas de documentos, edição, auditoria, fila, curadoria e equipe
-  auth.py                    autenticação via Supabase Auth (cargos admin, curador, leitor)
+  auth.py                    autenticação via Supabase Auth (cargos admin, curador, leitor, avaliador)
   curadoria.py               ponte com a API de curadoria da Squad 01
   extracao.py                lote para a GPU e conferência/gravação do zip de extração devolvido
   legendas.py                liga cada figura à legenda do autor, pela posição na página
   graficos.py                formatos de gráfico aceitos na vetorização e códigos de recusa
+  figuras.py                 aba Figuras: lista, filtros e dataset (zip com CSV, JSONL e recortes)
+  avaliacao_figuras.py       aba Análise de figuras: a equipe avalia a descrição de cada figura
   chunker.py                 fatiamento (1024 caracteres, 20% de sobreposição, tabela e figura inteiras)
   vetorizacao.py             coleções do Qdrant, pacote para a GPU, conferência/gravação dos vetores
 front/
@@ -251,7 +253,7 @@ scripts/                     operação do acervo e do banco
   checar_tudo.py             roda todas as conferências e devolve um veredito
   checar_rls.py, checar_deploy.py, testar_acesso.py, diag_supabase.py, inspect_schema.py
   criar_usuario.py           cria usuário no Supabase Auth pela linha de comando
-supabase/                    migrações SQL, em ordem (001 a 007, incluindo RLS)
+supabase/                    migrações SQL, em ordem (001 a 008, incluindo RLS)
 deploy/                      Caddyfiles do HTTPS (certificado interno e de origem)
 docs/                        relatório técnico, deploy e notas de pesquisa
 sb100.py                     extração e vetorização pela linha de comando, num servidor só com terminal
@@ -346,8 +348,11 @@ Todas as rotas exigem login, exceto `/api/health` e `/api/health/vivo`. A docume
 | Vetorização | `GET`, `POST /api/vetorizacao/colecoes`, `GET /api/vetorizacao/documentos`, `POST /api/vetorizacao/pacote`, `GET /api/vetorizacao/notebook.ipynb`, `GET /api/vetorizacao/pendentes`, `POST /api/vetorizacao/confirmar`, `POST /api/vetorizacao/conferir`, `POST /api/vetorizacao/upload`, `GET /api/vetorizacao/capacidade`, `POST /api/vetorizacao/no-site`, `POST /api/vetorizacao/graficos` |
 | Curadoria | `GET /api/curadoria/ultima`, `POST /api/curadoria/sincronizar` |
 | Equipe | `POST /api/auth/login`, `GET`, `PATCH /api/auth/eu`, `GET`, `POST /api/equipe`, `PATCH`, `DELETE /api/equipe/{uid}` |
+| Análise de figuras | `GET /api/avaliacao-figuras/fila`, `GET /api/avaliacao-figuras/figura`, `GET /api/avaliacao-figuras/pagina`, `GET /api/avaliacao-figuras/pdf`, `PUT /api/avaliacao-figuras/minha`, `GET /api/avaliacao-figuras/todas` (só admin) |
 
 A fila e o heartbeat do worker são protegidos pelo cabeçalho `X-Worker-Token`.
+
+O cargo `avaliador` é para quem só avalia as descrições de figura: entra nas rotas da Análise de figuras (menos `/todas`), em `PATCH /api/auth/eu` e em `POST /api/log`. Todas as outras respondem 403, inclusive as que forem criadas depois (`auth.exigir_usuario` recusa esse cargo, a não ser que a rota passe `avaliador=True`). As avaliações ficam na tabela `figure_reviews` (migração 008) e continuam lá se o documento sair do acervo.
 
 ## Formato dos dados
 

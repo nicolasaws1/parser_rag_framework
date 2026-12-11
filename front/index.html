@@ -179,6 +179,9 @@
   .fig-chip{align-self:flex-start;font-size:11px;font-weight:700;padding:3px 9px;border-radius:12px;background:var(--verde-claro);color:var(--verde);}
   .fig-chip.foto{background:#EEF4FC;color:#1565C0;}
   .fig-chip.vago{background:#F1F3F4;color:#5f6368;}
+  .fig-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;}
+  .avf-chip-velha{background:#F1F3F4;color:#5f6368;font-weight:600;}
+  .fig-aval-res{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;}
   .fig-leg{font-size:12.5px;font-weight:600;color:#222;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
   .fig-desc{font-size:12.5px;color:#444;line-height:1.45;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;}
   .fig-orig{font-size:11.5px;color:var(--cinza);margin-top:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -493,6 +496,126 @@
   .leg-block > .leg-p:hover{background:rgba(30,91,49,.05);cursor:text;}
   .leg-p[contenteditable="true"],.md-content[contenteditable="true"]{outline:2px solid var(--laranja);outline-offset:2px;background:#fff;border-radius:6px;}
   .leg-block.novo{border-left:3px solid var(--laranja);padding-left:8px;}
+  /* ANÁLISE DE FIGURAS: avaliar a descrição de cada figura (usuário) e ver todas (admin) */
+  .avf-abas{display:flex;gap:2px;border-bottom:1px solid var(--borda);margin:-8px 0 18px;}
+  .avf-aba{background:none;border:none;border-bottom:2.5px solid transparent;margin-bottom:-1px;padding:10px 16px;
+    font-family:inherit;font-size:13.5px;font-weight:600;color:var(--cinza);cursor:pointer;display:inline-flex;align-items:center;gap:8px;}
+  .avf-aba:hover{color:#222;}
+  .avf-aba.ativo{color:var(--verde);border-bottom-color:var(--verde);}
+  .avf-aba .tag{font-size:10px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;background:var(--laranja-bg);color:#8A5300;padding:2px 7px;border-radius:10px;}
+  .avf-barra{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px;margin:0 0 14px;}
+  .avf-barra .esp{flex:1;}
+  .avf-prog{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--cinza);}
+  .avf-prog-barra{width:140px;height:6px;border-radius:4px;background:#E9ECEF;overflow:hidden;}
+  .avf-prog-barra i{display:block;height:100%;width:0;background:var(--verde);border-radius:4px;transition:width .3s;}
+  .avf-nav{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#333;}
+  #avf-pos{min-width:128px;text-align:center;font-variant-numeric:tabular-nums;}
+  #view-avf .filtro:disabled,#avf-overlay .filtro:disabled{opacity:.45;cursor:default;border-color:var(--borda);}
+  #view-avf{--avf-h:calc(100vh - 318px);}
+  #view-avf.sem-abas{--avf-h:calc(100vh - 270px);}
+  .avf-grade{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(370px,1fr);gap:16px;height:var(--avf-h);min-height:520px;}
+  .avf-visor,.avf-lado{background:#fff;border:1px solid var(--borda);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;min-height:0;}
+  .avf-visor-cab{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid var(--borda);}
+  .avf-seg{display:inline-flex;background:var(--cinza-bg);border:1px solid var(--borda);border-radius:10px;padding:3px;flex-shrink:0;}
+  .avf-seg button{border:none;background:none;font-family:inherit;font-size:12.5px;font-weight:600;color:var(--cinza);padding:6px 12px;border-radius:7px;cursor:pointer;}
+  .avf-seg button.on{background:#fff;color:var(--verde);box-shadow:0 1px 3px rgba(0,0,0,.12);}
+  .avf-onde{font-size:12px;color:var(--cinza);margin-left:auto;text-align:right;}
+  .avf-visor-corpo{flex:1;min-height:0;background:#f4f5f6;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;}
+  .avf-fig{max-width:100%;max-height:100%;object-fit:contain;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.12);}
+  .avf-pg-wrap{position:relative;display:inline-block;line-height:0;overflow:hidden;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.14);}
+  .avf-pg-wrap img{display:block;}
+  .avf-visor-corpo.pagina .avf-pg-wrap{cursor:zoom-in;}
+  .avf-visor-corpo.pagina .avf-pg-wrap img{max-width:100%;max-height:max(300px,calc(var(--avf-h) - 148px));}
+  .avf-visor-corpo.pagina.zoom{align-items:flex-start;}
+  .avf-visor-corpo.pagina.zoom .avf-pg-wrap{cursor:zoom-out;width:100%;}
+  .avf-visor-corpo.pagina.zoom .avf-pg-wrap img{width:100%;max-height:none;}
+  .avf-caixa{position:absolute;border:2.5px solid var(--laranja);border-radius:3px;box-shadow:0 0 0 9999px rgba(20,20,20,.10);pointer-events:none;}
+  .avf-visor-pe{display:flex;align-items:center;gap:8px;padding:10px 12px;border-top:1px solid var(--borda);flex-wrap:wrap;}
+  .avf-visor-pe .esp{flex:1;}
+  .avf-mini{display:flex;align-items:center;gap:12px;border:1px solid var(--borda);background:#fff;border-radius:10px;padding:5px 12px 5px 5px;
+    cursor:pointer;font-family:inherit;font-size:12.5px;font-weight:600;color:#333;text-align:left;}
+  .avf-mini:hover{border-color:var(--verde);color:var(--verde);}
+  .avf-mini .avf-pg-wrap img{height:62px;width:auto;}
+  .avf-mini .avf-caixa{border-width:1.5px;}
+  .avf-mini small{display:block;font-weight:400;color:var(--cinza);font-size:11.5px;margin-top:2px;}
+  .avf-lado-txt{flex:1;min-height:0;overflow:auto;padding:16px 18px;font-size:13.5px;line-height:1.55;}
+  .avf-lado-txt h4{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--cinza);margin:16px 0 6px;}
+  .avf-opc{text-transform:none;letter-spacing:0;font-weight:500;color:#9aa0a6;margin-left:5px;font-size:11.5px;}
+  .avf-doc{display:flex;flex-direction:column;gap:5px;}
+  .avf-doc b{font-size:13.8px;line-height:1.35;color:#1a1a1a;}
+  .avf-doc .avf-s{font-size:12px;}
+  .avf-leg{font-weight:600;color:#222;}
+  .avf-desc{white-space:pre-wrap;word-break:break-word;background:var(--cinza-bg);border:1px solid var(--borda);border-radius:10px;padding:10px 12px;}
+  .avf-form{border-top:1px solid var(--borda);padding:14px 18px 16px;background:#fcfcfd;}
+  .avf-perg{font-size:12.5px;font-weight:700;color:#222;margin:0 0 7px;}
+  .avf-ver{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:11px;}
+  .avf-v{display:flex;align-items:center;justify-content:center;gap:7px;border:1.5px solid var(--borda);background:#fff;border-radius:10px;
+    padding:9px 8px;font-family:inherit;font-size:13px;font-weight:600;color:#333;cursor:pointer;transition:border-color .12s,background .12s;}
+  .avf-v .ic{font-size:14px;font-weight:700;}
+  .avf-v:hover{border-color:#b9bec4;}
+  .avf-v-correta .ic,.avf-ic-correta{color:var(--verde);}
+  .avf-v-parcial .ic,.avf-ic-parcial{color:#B7791F;}
+  .avf-v-incorreta .ic,.avf-ic-incorreta{color:var(--vermelho);}
+  .avf-v-correta.on{background:var(--verde-claro);border-color:var(--verde);color:var(--verde);}
+  .avf-v-parcial.on{background:var(--laranja-bg);border-color:var(--laranja);color:#8A5300;}
+  .avf-v-incorreta.on{background:#FDECEC;border-color:var(--vermelho);color:#B42318;}
+  .avf-nota{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:11px;}
+  .avf-nota button{border:1.5px solid var(--borda);background:#fff;border-radius:9px;padding:5px 2px;font-family:inherit;cursor:pointer;height:32px;justify-content:center;
+    display:flex;flex-direction:column;align-items:center;gap:0;}
+  .avf-nota button:hover{border-color:#b9bec4;}
+  .avf-nota b{font-size:14px;color:#222;line-height:1.3;}
+  .avf-nota button.on{border-color:var(--verde);background:var(--verde-claro);}
+  .avf-nota button.on b,.avf-nota button.on span{color:var(--verde);}
+  #avf-feedback{resize:vertical;min-height:50px;margin-bottom:10px;display:block;}
+  .avf-acoes{display:flex;align-items:center;gap:8px;justify-content:flex-end;}
+  .avf-acoes button{white-space:nowrap;flex-shrink:0;}
+  .avf-msg{font-size:12px;color:var(--cinza);margin-right:auto;line-height:1.35;}
+  .avf-fim{background:#fff;border:1px solid var(--borda);border-radius:14px;padding:44px 30px;text-align:center;}
+  .avf-fim b{font-size:16px;}
+  .avf-fim p{color:var(--cinza);font-size:13.5px;margin:8px auto 18px;max-width:520px;}
+  .avf-s{color:var(--cinza);font-size:12px;}
+  /* modo foco: só a figura e o formulário; a escolha fica guardada no navegador */
+  .avf-foco-bt{display:inline-flex;align-items:center;gap:6px;}
+  #view-avf.avf-foco{padding:10px 18px;--avf-h:calc(100vh - 62px);}
+  #view-avf.avf-foco #hero-avf,#view-avf.avf-foco .avf-abas,#view-avf.avf-foco .avf-barra .fig-sel-btn{display:none;}
+  #view-avf.avf-foco .avf-barra{margin-bottom:8px;gap:8px;}
+  #view-avf.avf-foco .avf-barra .filtro{padding:4px 12px;}
+  #view-avf.avf-foco .avf-prog-barra{width:90px;}
+  #view-avf.avf-foco .avf-visor-corpo{padding:10px;}
+  #view-avf.avf-foco .avf-visor-cab{padding:7px 10px;}
+  #view-avf.avf-foco .avf-visor-pe{padding:7px 10px;}
+  body.avf-foco-on .topbar{display:none;}
+  .avf-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-bottom:24px;}
+  .avf-tile{background:#fff;border:1px solid var(--borda);border-radius:12px;padding:14px 16px;position:relative;}
+  .avf-tile .n{font-size:26px;font-weight:700;line-height:1.1;color:#1a1a1a;font-variant-numeric:tabular-nums;}
+  .avf-tile .n small{font-size:13px;color:var(--cinza);font-weight:600;}
+  .avf-tile .l{font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:var(--cinza);font-weight:700;margin-top:5px;}
+  .avf-tile .s{font-size:12px;color:var(--cinza);margin-top:2px;}
+  .avf-tile .avf-ic{position:absolute;top:12px;right:14px;font-weight:700;font-size:15px;}
+  .avf-sec{display:flex;align-items:center;gap:12px;margin:0 0 10px;}
+  .avf-sec h3{font-size:15px;margin:0;color:#1a1a1a;}
+  .avf-tab td,.avf-tab-p td{vertical-align:middle;}
+  .avf-tab .num,.avf-tab-p .num{text-align:right;font-variant-numeric:tabular-nums;}
+  .avf-tab tr.clic,.avf-tab-p tr.clic{cursor:pointer;}
+  .avf-tab tr.clic:hover td,.avf-tab-p tr.clic:hover td{background:var(--cinza-bg);}
+  .avf-th{width:84px;}
+  .avf-th img{width:76px;height:56px;object-fit:contain;background:#fafafa;border:1px solid var(--borda);border-radius:6px;display:block;}
+  .avf-th .sem{font-size:11px;color:var(--cinza);}
+  .avf-tit{font-weight:600;max-width:340px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .avf-fb{max-width:360px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+  .avf-chip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:12px;white-space:nowrap;}
+  .avf-chip-correta{background:var(--verde-claro);color:var(--verde);}
+  .avf-chip-parcial{background:var(--laranja-bg);color:#8A5300;}
+  .avf-chip-incorreta{background:#FDECEC;color:#B42318;}
+  .avf-aviso{color:#8A5300;font-weight:600;}
+  .avf-aviso-box{background:var(--laranja-bg);border:1px solid #F5D49A;color:#7A4A00;border-radius:8px;padding:8px 10px;font-size:12.5px;margin-bottom:8px;}
+  .avf-av{border:1px solid var(--borda);border-radius:10px;padding:9px 11px;margin-bottom:8px;}
+  .avf-av.atual{border-color:var(--verde);box-shadow:0 0 0 2px var(--verde-claro);}
+  .avf-av-cab{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .avf-av-fb{margin-top:6px;white-space:pre-wrap;}
+  .avf-chk{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:#333;cursor:pointer;}
+  .avf-chk input{accent-color:var(--verde);width:15px;height:15px;margin:0;}
+  @media (max-width:1100px){ .avf-grade{grid-template-columns:1fr;height:auto;} .avf-visor{height:72vh;} .avf-lado{min-height:560px;} }
 </style>
 </head>
 <body>
@@ -526,6 +649,7 @@
     <div class="sb-item" id="nav-gpu" onclick="irExtracaoGPU()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h4M6 14h2M16 10h2M14 14h4"/></svg><span>Extração</span></div>
     <div class="sb-item" id="nav-vet" onclick="irVetorizacao()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg><span>Vetorização</span></div>
     <div class="sb-item" id="nav-fig" onclick="irFiguras()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg><span>Figuras</span></div>
+    <div class="sb-item" id="nav-avf" onclick="irAvaliacaoFiguras()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><polyline points="8 12.5 11 15.5 16.5 9"/></svg><span>Análise de figuras</span></div>
     <div class="sb-item" id="nav-equipe" onclick="irEquipe()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Equipe</span></div>
   </nav>
   <div class="sb-plan">
@@ -544,7 +668,7 @@
     <div class="menu-item" onclick="abrirMinhaConta()">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
       Minha conta</div>
-    <div class="menu-item" onclick="abrirHistorico();fecharMenuConta()">
+    <div class="menu-item" id="mc-historico" onclick="abrirHistorico();fecharMenuConta()">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
       Histórico</div>
     <div class="menu-sep"></div>
@@ -667,6 +791,7 @@
       <div class="home-badges">
         <div class="home-badge"><div class="n" id="eq-total">0</div><div class="l">Integrantes</div></div>
         <div class="home-badge"><div class="n" id="eq-admins">0</div><div class="l">Administradores</div></div>
+        <div class="home-badge"><div class="n" id="eq-aval">0</div><div class="l">Avaliadores de figuras</div></div>
       </div>
     </div>
     <div class="lista-topo">
@@ -686,6 +811,7 @@
             <option value="curador">Curador: lê e edita documentos</option>
             <option value="admin">Admin: tudo, inclusive cadastrar</option>
             <option value="leitor">Leitor: só consulta</option>
+            <option value="avaliador">Avaliador de figuras: só a aba Análise de figuras</option>
           </select></div>
       </div>
       <div id="eq-erro" style="min-height:18px;font-size:12.5px;color:var(--vermelho);margin-top:8px"></div>
@@ -951,6 +1077,16 @@
           <option value="foto">Fotos e imagens</option>
         </select>
       </label>
+      <label class="fig-sel-btn fig-sel-cl" title="Avaliação feita pela equipe na aba Análise de figuras"><span class="fig-sel-rot">Avaliação</span>
+        <select id="fig-aval" onchange="figAval(this.value)">
+          <option value="todos">Todas</option>
+          <option value="avaliadas">Avaliadas</option>
+          <option value="sem">Sem avaliação</option>
+          <option value="correta">&#10003; Correta</option>
+          <option value="parcial">&#9680; Parcialmente correta</option>
+          <option value="incorreta">&#10005; Incorreta</option>
+        </select>
+      </label>
       <span id="fig-info" style="font-size:12.5px;color:var(--cinza);white-space:nowrap"></span>
       <button class="btn-parser" id="fig-btn-dataset" onclick="figBaixarDataset()"
               title="Zip com as imagens e um CSV com a descrição e os metadados de cada figura">
@@ -961,6 +1097,104 @@
     <div id="fig-msg" style="font-size:12.5px;margin:6px 0 14px;min-height:18px"></div>
     <div class="fig-grade" id="fig-grade"><div class="md-vazio">Carregando…</div></div>
     <div class="fig-mais" id="fig-mais"></div>
+  </div>
+
+  <div class="home" id="view-avf" style="display:none">
+    <div class="home-hero recolhido" id="hero-avf" onclick="alternarHeroAba('avf')" title="Clique para expandir">
+      <div class="hero-topo">
+        <h2>Análise de figuras</h2>
+        <svg class="hero-seta" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="opacity:.75">
+          <polyline points="6 9 12 15 18 9"/></svg>
+      </div>
+      <p class="hero-oculta">Para cada figura extraída, o Chandra OCR 2 escreveu uma descrição. Aqui a equipe diz se
+        ela está correta, olhando a figura e a página do PDF de onde ela saiu. Uma figura por vez; avaliar de novo a
+        mesma figura troca a sua avaliação anterior.</p>
+      <div class="home-badges hero-oculta">
+        <div class="home-badge"><div class="n" id="avf-b-total">-</div><div class="l">Figuras para avaliar</div></div>
+        <div class="home-badge"><div class="n" id="avf-b-minhas">-</div><div class="l">Avaliadas por você</div></div>
+        <div class="home-badge"><div class="n" id="avf-b-faltam">-</div><div class="l">Faltam para você</div></div>
+        <div class="home-badge"><div class="n" id="avf-b-equipe">-</div><div class="l">Já avaliadas pela equipe</div></div>
+      </div>
+      <div id="avf-resumo" class="hero-resumo"></div>
+    </div>
+
+    <div class="avf-abas" role="tablist">
+      <button type="button" class="avf-aba ativo" id="avf-aba-usuario" role="tab" aria-selected="true" onclick="avfAba('usuario')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+        Avaliar</button>
+      <button type="button" class="avf-aba" id="avf-aba-admin" role="tab" aria-selected="false" onclick="avfAba('admin')" style="display:none">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
+        Painel do admin <span class="tag">só admin</span></button>
+    </div>
+
+    <!-- usuário: uma figura por vez -->
+    <div id="avf-usuario">
+      <div class="avf-barra">
+        <label class="fig-sel-btn fig-sel-cl"><span class="fig-sel-rot">Mostrar</span>
+          <select id="avf-mostrar" onchange="avfFiltro()">
+            <option value="pendentes">Faltam para mim</option>
+            <option value="minhas">Já avaliei</option>
+            <option value="todas">Todas</option>
+          </select>
+        </label>
+        <label class="fig-sel-btn fig-sel-cl"><span class="fig-sel-rot">Classe</span>
+          <select id="avf-classe" onchange="avfFiltro()">
+            <option value="todos">Todas</option>
+            <option value="grafico">Gráficos</option>
+            <option value="foto">Fotos e imagens</option>
+          </select>
+        </label>
+        <div class="avf-prog" title="Quantas figuras do acervo você já avaliou">
+          <div class="avf-prog-barra"><i id="avf-prog-i"></i></div><span id="avf-prog-txt"></span></div>
+        <span class="esp"></span>
+        <div class="avf-nav">
+          <button type="button" class="filtro" id="avf-ant" onclick="avfIr(-1)" title="Figura anterior (seta para a esquerda)">&#8592; Anterior</button>
+          <span id="avf-pos">-</span>
+          <button type="button" class="filtro" id="avf-prox" onclick="avfIr(1)" title="Próxima figura (seta para a direita)">Próxima &#8594;</button>
+        </div>
+        <button type="button" class="filtro avf-foco-bt" id="avf-foco-bt" onclick="avfFoco()"></button>
+      </div>
+      <div id="avf-card"><div class="md-vazio">Carregando…</div></div>
+    </div>
+
+    <!-- admin: todas as avaliações e quem fez -->
+    <div id="avf-admin" style="display:none">
+      <div class="avf-tiles" id="avf-tiles"></div>
+      <div class="avf-sec"><h3>Por avaliador</h3><span class="avf-s">Clique numa pessoa para ver só as avaliações dela.</span></div>
+      <div class="vet-tab-wrap" style="max-height:280px;margin-bottom:24px"><table class="up-tab avf-tab-p" id="avf-tab-pessoas"></table></div>
+      <div class="avf-sec"><h3>Todas as avaliações</h3>
+        <button type="button" class="filtro" onclick="avfAdmCarregar(true)">Atualizar</button></div>
+      <div class="busca-faixa fig-faixa">
+        <div class="busca-wrap">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"
+               stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>
+          <input id="avf-f-busca" type="search" placeholder="Buscar no documento, no feedback ou no nome…"
+                 oninput="avfAdmFiltro()" autocomplete="off">
+        </div>
+        <label class="fig-sel-btn fig-sel-cl"><span class="fig-sel-rot">Avaliador</span>
+          <select id="avf-f-pessoa" onchange="avfAdmRender()"><option value="">Todos</option></select></label>
+        <label class="fig-sel-btn fig-sel-cl"><span class="fig-sel-rot">Veredito</span>
+          <select id="avf-f-veredito" onchange="avfAdmRender()">
+            <option value="">Todos</option>
+            <option value="correta">Correta</option>
+            <option value="parcial">Parcialmente correta</option>
+            <option value="incorreta">Incorreta</option>
+          </select></label>
+        <label class="fig-sel-btn fig-sel-cl"><span class="fig-sel-rot">Classe</span>
+          <select id="avf-f-classe" onchange="avfAdmRender()">
+            <option value="todos">Todas</option>
+            <option value="grafico">Gráficos</option>
+            <option value="foto">Fotos e imagens</option>
+          </select></label>
+        <label class="avf-chk"><input type="checkbox" id="avf-f-feedback" onchange="avfAdmRender()"> Só com feedback</label>
+        <span id="avf-f-info" class="avf-s" style="white-space:nowrap"></span>
+        <button type="button" class="btn-parser" id="avf-btn-csv" onclick="avfCsv()" title="As avaliações que passam nos filtros, para abrir no Excel">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Baixar CSV</button>
+      </div>
+      <div class="vet-tab-wrap" style="max-height:640px"><table class="up-tab avf-tab" id="avf-tab"></table></div>
+    </div>
   </div>
 
   <div class="extract" id="view-extract">
@@ -1128,9 +1362,10 @@ function setNav(q){ el("nav-home").classList.toggle("ativo",q==="home");
   var g=el("nav-gpu"); if(g) g.classList.toggle("ativo",q==="gpu");
   var eqn=el("nav-equipe"); if(eqn) eqn.classList.toggle("ativo",q==="equipe");
   var vn=el("nav-vet"); if(vn) vn.classList.toggle("ativo",q==="vet");
-  var fn=el("nav-fig"); if(fn) fn.classList.toggle("ativo",q==="fig"); }
+  var fn=el("nav-fig"); if(fn) fn.classList.toggle("ativo",q==="fig");
+  var an=el("nav-avf"); if(an) an.classList.toggle("ativo",q==="avf"); }
 function toggleSidebar(){ document.body.classList.toggle("collapsed"); }
-function irExtracao(){
+function irExtracao(){ if(_soAvaliacao()) return; 
   if(docAtual===null) return;   // sem documento aberto nao ha o que analisar
   let a = docAtual;
   if(a===null || !extraidos.has(a)){ a=[...extraidos][0]; if(a===undefined) a=0; }
@@ -1425,14 +1660,14 @@ function analisarUm(i){
 }
 
 /* ── HOME/EXTRACT switch ── */
-function irHome(){ el("view-home").style.display="block"; el("view-extract").style.display="none"; el("view-gpu").style.display="none"; el("view-equipe").style.display="none"; el("view-vet").style.display="none"; esconderFig(); el("topbar-tit").textContent="Home"; setNav("home"); renderHome(); }
+function irHome(){ if(_soAvaliacao()) return;  el("view-home").style.display="block"; el("view-extract").style.display="none"; el("view-gpu").style.display="none"; el("view-equipe").style.display="none"; el("view-vet").style.display="none"; esconderFig(); el("topbar-tit").textContent="Home"; setNav("home"); renderHome(); }
 
 function refletirEdicao(lay){
   var b=el("btn-descartar");
   if(b) b.style.display = (lay && lay.editado) ? "inline-block" : "none";
   if(lay && lay.editado) marcarEstado("salvo", lay.editado_em); else marcarEstado("");
 }
-async function abrirDoc(i){
+async function abrirDoc(i){ if(_soAvaliacao()) return; 
   docAtual=i;   // abrir NAO extrai: quem marca extraido e' o banco, na ingestao
   el("nav-extract").classList.remove("desativado");   // libera a aba Analisar
   const d=IDX[i];
@@ -1832,7 +2067,7 @@ async function _upAcompanhar(tid, f, t0){
    dizer "já tem pontos NESTA coleção", inclusive os gravados pelos scripts
    antigos, que só deixaram o nome do arquivo no payload. */
 var VET_COL=null, VET_COLS=[], VET_DOCS=[], VET_SEL=new Set(), VET_FILTRO="nao", VET_PRE=null, _vetArq=null, _tVet=null, VET_MAX=200;  // o mesmo MAX_PACOTE da API
-function irVetorizacao(pre){
+function irVetorizacao(pre){ if(_soAvaliacao()) return; 
   el("view-home").style.display="none"; el("view-extract").style.display="none";
   el("view-gpu").style.display="none"; el("view-equipe").style.display="none";
   el("view-vet").style.display="block"; esconderFig();
@@ -2240,9 +2475,9 @@ async function vetNoSite(){
    A lista é a mesma da Home (IDX), filtrada para o que ainda não foi extraído.
    Os pedidos feitos na Home ("Solicitar extração") vêm de /api/fila, com quem
    pediu e quando; eles abrem a lista e já chegam marcados na primeira visita. */
-var EXT_SEL=new Set(), EXT_FILA={}, EXT_FILTRO="todos", EXT_MAX=50, EXT_PRE=false, HERO_ABAS={gpu:false, vet:false, fig:false};
+var EXT_SEL=new Set(), EXT_FILA={}, EXT_FILTRO="todos", EXT_MAX=50, EXT_PRE=false, HERO_ABAS={gpu:false, vet:false, fig:false, avf:false};
 var SEG_POR_PAGINA=17;   // medido numa L4 com o Chandra (extractor/README.md)
-function irExtracaoGPU(){
+function irExtracaoGPU(){ if(_soAvaliacao()) return; 
   el("view-home").style.display="none"; el("view-extract").style.display="none"; el("view-equipe").style.display="none"; el("view-vet").style.display="none"; esconderFig();
   el("view-gpu").style.display="block";
   var pode=(CARGO!=="leitor");
@@ -2586,7 +2821,7 @@ async function editarIntegrante(uid){
   var p = (EQUIPE||[]).filter(function(x){return x.id===uid;})[0] || {};
   var nome = prompt("Nome de "+(p.name||"integrante")+":", p.name||"");
   if(nome===null) return;
-  var cargo = prompt("Cargo (admin, curador ou leitor):", p.role||"curador");
+  var cargo = prompt("Cargo (admin, curador, leitor ou avaliador):", p.role||"curador");
   if(cargo===null) return;
   cargo = String(cargo).trim().toLowerCase();
   var senha = prompt("Nova senha (deixe em branco para não trocar):", "");
@@ -2764,13 +2999,14 @@ function msgConta(id,txt,erro){
    conta nova. A tela de login nao tem "criar conta" de proposito. */
 /* ── FIGURAS: todas as figuras do acervo, para analisar a descrição de cada uma ── */
 /* FIG_STS: tipos marcados na lista (vazio = todos). Dá para marcar mais de um. */
-var FIG=[], FIG_VIS=[], FIG_TIPOS=[], FIG_Q="", FIG_STS=new Set(), FIG_CL="todos", FIG_CONT={},
+var FIG=[], FIG_VIS=[], FIG_TIPOS=[], FIG_Q="", FIG_STS=new Set(), FIG_CL="todos", FIG_AV="todos", FIG_CONT={},
     FIG_LIM=60, FIG_ATUAL=-1, FIG_EM=0, _figT=null;
-function esconderFig(){ var v=el("view-fig"); if(v) v.style.display="none"; figFecharModal(); figTipoFechar(); }
-async function irFiguras(){
+function esconderFig(){ var v=el("view-fig"); if(v) v.style.display="none"; figFecharModal(); figTipoFechar();
+  if(typeof esconderAvf==="function") esconderAvf(); }   // as outras abas passam por aqui
+async function irFiguras(){ if(_soAvaliacao()) return; 
   el("view-home").style.display="none"; el("view-extract").style.display="none";
   el("view-gpu").style.display="none"; el("view-equipe").style.display="none"; el("view-vet").style.display="none";
-  el("view-fig").style.display="block";
+  esconderAvf(); el("view-fig").style.display="block";
   el("topbar-tit").textContent="Figuras"; setNav("fig");
   aplicarHeroAba("fig");
   // busca de novo a cada visita (o servidor guarda a lista por até 1 min, e
@@ -2792,7 +3028,8 @@ async function figCarregar(){
     el("fig-b-docs").textContent=br(j.documentos||0);
     el("fig-resumo").innerHTML='<span><b>'+br(FIG.length)+'</b> figuras</span>'+
       '<span><b>'+br(nGraf)+'</b> gráficos</span><span><b>'+br(nFoto)+'</b> fotos e imagens</span>'+
-      '<span><b>'+br(j.documentos||0)+'</b> documentos com figura</span>';
+      '<span><b>'+br(j.documentos||0)+'</b> documentos com figura</span>'+
+      '<span><b>'+br(j.avaliadas||0)+'</b> com descrição avaliada pela equipe</span>';
     // um tipo marcado que sumiu do acervo não pode filtrar tudo para fora sem aparecer na lista
     var existem=new Set(FIG_TIPOS.map(function(t){ return t.id; }));
     FIG_STS.forEach(function(id){ if(!existem.has(id)) FIG_STS.delete(id); });
@@ -2805,6 +3042,7 @@ function _figTermos(){ return _semAcento(FIG_Q).split(/\s+/).filter(Boolean); }
 function _figPassa(f, ignorarTipo){
   if(!ignorarTipo && FIG_STS.size && !FIG_STS.has(f.subtipo)) return false;
   if(FIG_CL!=="todos" && f.tipo!==FIG_CL) return false;
+  if(FIG_AV!=="todos" && !_figPassaAval(f)) return false;
   var termos=_figTermos();
   if(termos.length){
     var alvo=_semAcento([f.descricao,f.legenda,f.titulo,f.arquivo,f.autores,f.subtipo_rotulo].join(" "));
@@ -2819,7 +3057,7 @@ function figRender(){
   FIG.forEach(function(f){ if(_figPassa(f,true)){ cont[f.subtipo]=(cont[f.subtipo]||0)+1; total++; } });
   FIG_CONT=cont; FIG_CONT._total=total;
   _figTipoBotao(); _figTipoContagens(); _figAtivos();
-  el("fig-classe").value=FIG_CL;
+  el("fig-classe").value=FIG_CL; el("fig-aval").value=FIG_AV;
   FIG_VIS=FIG.filter(function(f){ return _figPassa(f,false); });
   el("fig-info").textContent=FIG_VIS.length.toLocaleString("pt-BR")+" de "+FIG.length.toLocaleString("pt-BR")+" figuras";
   el("fig-btn-dataset-txt").textContent="Baixar dataset ("+FIG_VIS.length.toLocaleString("pt-BR")+")";
@@ -2890,6 +3128,48 @@ function figTipoMarcar(id, sim){
 }
 function figTipoLimpar(){ FIG_STS.clear(); FIG_LIM=60; figRender(); }
 function figClasse(v){ FIG_CL=v||"todos"; FIG_LIM=60; figRender(); }
+/* mesma regra de api/figuras.py (_passa_avaliacao): conta só a avaliação da descrição de hoje */
+function _figPassaAval(f){
+  var av=f.avaliacao||{}, n=av.n||0;
+  if(FIG_AV==="avaliadas") return n>0;
+  if(FIG_AV==="sem") return !n;
+  return av.veredito===FIG_AV;
+}
+function figAval(v){ FIG_AV=v||"todos"; FIG_LIM=60; figRender(); }
+function _figAvalChip(f){
+  var av=f.avaliacao;
+  if(!av) return "";
+  if(!av.n) return '<span class="avf-chip avf-chip-velha" title="Só há avaliação de uma descrição anterior">avaliação antiga</span>';
+  return '<span class="avf-chip avf-chip-'+_avfA(av.veredito)+'" title="Veredito da equipe, '+av.n+' avaliação(ões)">'+
+    '<span aria-hidden="true">'+(AVF_ICONE[av.veredito]||"")+'</span>'+esc(AVF_VEREDITOS[av.veredito]||av.veredito)+
+    (av.n>1?' · '+av.n:'')+'</span>';
+}
+function _figAvalHtml(f){
+  var av=f.avaliacao, itens=(av && av.itens)||[], bt=f.bloco ?
+    '<button type="button" class="filtro" style="margin-top:4px" onclick="figAvaliar()">Avaliar esta figura</button>' : '';
+  var h='<h4>Avaliação da equipe</h4>';
+  if(!itens.length) return h+'<div class="avf-s" style="margin-bottom:8px">Ninguém avaliou esta descrição ainda.</div>'+bt;
+  h += av.n ? '<div class="fig-aval-res">'+_avfChip(av.veredito)+'<span class="avf-s">veredito de '+av.n+' avaliação(ões)'+
+               (av.nota_media!=null ? ' · qualidade média '+_avfNum(av.nota_media)+'/5' : '')+'</span></div>'
+            : '<div class="avf-aviso-box">As avaliações abaixo foram feitas sobre uma descrição anterior.</div>';
+  return h+itens.map(function(i){
+    return '<div class="avf-av"><div class="avf-av-cab">'+(i.avaliador ? '<b>'+esc(i.avaliador)+'</b>' : '')+_avfChip(i.veredito)+
+      (i.nota ? '<span class="avf-s">qualidade '+i.nota+'/5</span>' : '')+
+      (i.sobre_descricao_atual ? '' : '<span class="avf-aviso">sobre descrição anterior</span>')+
+      '<span class="avf-s" style="margin-left:auto">'+_avfData(i.data)+'</span></div>'+
+      (i.feedback ? '<div class="avf-av-fb">'+esc(i.feedback)+'</div>' : '')+'</div>';
+  }).join("")+bt;
+}
+/* da aba Figuras para a avaliação, já na mesma figura */
+function figAvaliar(){
+  var f=FIG_VIS[FIG_ATUAL]; if(!f || !f.bloco) return;
+  if(!avfPodeSair()) return;
+  figFecharModal();
+  AVF_FILTRO={m:"todas", cl:"todos"}; AVF_ABA="usuario"; AVF_IR_PARA=f.pdf_id+"|"+f.bloco;
+  var tinha = AVF_FILA.length && AVF_DONO===MEU_ID;
+  irAvaliacaoFiguras();
+  if(tinha) avfFiltrar();
+}
 /* os tipos marcados, logo abaixo da busca: dá para ver o filtro sem abrir a lista e tirar um por um */
 function _figAtivos(){
   var box=el("fig-ativos"); if(!box) return;
@@ -2918,7 +3198,8 @@ function _figChipClasse(f){
 function figCard(f, i){
   return '<div class="fig-card" onclick="figAbrir('+i+')">'+
     '<div class="fig-img">'+(f.img_url?'<img loading="lazy" src="'+esc(f.img_url)+'" alt="">':'<span class="sem">sem recorte</span>')+'</div>'+
-    '<div class="fig-corpo"><span class="fig-chip'+_figChipClasse(f)+'">'+esc(f.subtipo_rotulo)+'</span>'+
+    '<div class="fig-corpo"><div class="fig-chips"><span class="fig-chip'+_figChipClasse(f)+'">'+esc(f.subtipo_rotulo)+'</span>'+
+      _figAvalChip(f)+'</div>'+
     (f.legenda?'<div class="fig-leg">'+_figRealce(esc(f.legenda))+'</div>':'')+
     '<div class="fig-desc">'+_figRealce(esc(_figResumo(f.descricao)||"sem descrição"))+'</div>'+
     '<div class="fig-orig" title="'+esc(f.titulo)+'">p. '+f.pagina+' · '+esc(f.titulo)+'</div></div></div>';
@@ -2982,6 +3263,7 @@ function figAbrir(i){
       '<div class="fig-modal-txt" id="fig-modal-txt">'+
         (f.legenda?'<h4 style="margin-top:0">Legenda do autor</h4><div>'+esc(f.legenda)+'</div>':'')+
         '<h4'+(f.legenda?'':' style="margin-top:0"')+'>Descrição do Chandra OCR 2</h4><div class="fig-desc-full" id="fig-desc-full"></div>'+
+        _figAvalHtml(f)+
         '<h4>De onde vem</h4><div class="meta">'+
           lin("Documento", esc(f.titulo))+lin("Autores", esc(f.autores))+lin("Ano", esc(f.ano||""))+
           lin("Arquivo", esc(f.arquivo))+lin("Página", f.pagina+" (bloco "+esc(f.bloco)+")")+
@@ -3029,7 +3311,7 @@ async function figBaixarDataset(){
   m.textContent="Preparando o dataset de "+n.toLocaleString("pt-BR")+" figura(s)…";
   try{
     var r=await apiFetch(API+"/figuras/dataset",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({q:FIG_Q, subtipos:Array.from(FIG_STS), tipo:FIG_CL})});
+      body:JSON.stringify({q:FIG_Q, subtipos:Array.from(FIG_STS), tipo:FIG_CL, avaliacao:FIG_AV})});
     var t=await r.json(); if(!r.ok) throw new Error(t.detail||("HTTP "+r.status));
     while(t.estado!=="pronto"){
       if(t.estado==="falhou") throw new Error(t.erro||"o servidor não conseguiu montar o zip");
@@ -3051,7 +3333,7 @@ async function figBaixarDataset(){
   finally{ b.disabled=false; }
 }
 
-async function irEquipe(){
+async function irEquipe(){ if(_soAvaliacao()) return; 
   el("view-home").style.display="none"; el("view-extract").style.display="none";
   el("view-gpu").style.display="none"; el("view-vet").style.display="none"; esconderFig(); el("view-equipe").style.display="block";
   el("topbar-tit").textContent="Equipe"; setNav("equipe");
@@ -3072,7 +3354,9 @@ async function carregarEquipe(){
     EQUIPE=eq;
     el("eq-total").textContent=eq.length;
     el("eq-admins").textContent=eq.filter(function(p){return p.role==="admin";}).length;
-    var cor={admin:["#166534","#dcfce7"],curador:["#1e40af","#dbeafe"],leitor:["#6b7280","#f3f4f6"]};
+    el("eq-aval").textContent=eq.filter(function(p){return p.role==="avaliador";}).length;
+    var cor={admin:["#166534","#dcfce7"],curador:["#1e40af","#dbeafe"],leitor:["#6b7280","#f3f4f6"],
+             avaliador:["#92400e","#fef3c7"]};
     lista.innerHTML = eq.length ? eq.map(function(p){
       var c=cor[p.role]||cor.leitor;
       var ini=(p.name||"?").slice(0,2).toUpperCase();
@@ -3154,7 +3438,7 @@ function _nomeDoc(alvo){
     return (IDX[i].meta && IDX[i].meta.titulo) || IDX[i].arquivo || alvo; }
   return alvo;
 }
-async function abrirHistorico(){
+async function abrirHistorico(){ if(_soAvaliacao()) return; 
   abrirPainel("Histórico", '<div class="md-vazio">Carregando…</div>');
   try{
     var r=await apiFetch(API+"/log?limite=300");
@@ -3184,7 +3468,7 @@ async function abrirHistorico(){
     abrirPainel("Histórico", '<div class="md-vazio">Erro: '+esc(e.message)+'</div>');
   }
 }
-async function abrirConfigs(){
+async function abrirConfigs(){ if(_soAvaliacao()) return; 
   var saude={};
   try{ saude=await (await apiFetch(API+"/health")).json(); }catch(e){ saude={status:"sem resposta"}; }
   var docs=IDX.length, pgs=IDX.reduce(function(a,d){return a+(d.n_paginas||0);},0);
@@ -3577,11 +3861,489 @@ function vetorizar(){
   irVetorizacao([IDX[docAtual].id]);
 }
 
+/* ── ANÁLISE DE FIGURAS: cada pessoa avalia a descrição de uma figura por vez; o admin vê todas ──
+   AVF_FILA: todas as figuras na ordem de avaliar (vem do servidor); AVF_VIS: as que passam
+   nos filtros; AVF_POS: a da tela (igual a AVF_VIS.length = fim da lista). AVF_ATUAL: a
+   figura inteira, de /figura. AVF_PG: a página do PDF aberta no visor. */
+var AVF_FILA=[], AVF_VIS=[], AVF_POS=0, AVF_ATUAL=null, AVF_PG=null, AVF_MODO="figura", AVF_ZOOM=false,
+    AVF_FORM={veredito:null, nota:null, feedback:""}, AVF_SUJO=false, AVF_ABA="usuario", AVF_DONO=null,
+    AVF_FILTRO={m:"pendentes", cl:"todos"}, AVF_IR_PARA=null, AVF_ADM=null, AVF_ADM_VIS=[], _avfSeq=0, _avfT=null,
+    AVF_VEREDITOS={correta:"Correta", parcial:"Parcialmente correta", incorreta:"Incorreta"},
+    AVF_ICONE={correta:"✓", parcial:"◐", incorreta:"✕"};
+
+function _avfA(s){ return esc(s==null?"":s).replace(/"/g,"&quot;"); }
+function _avfBr(n){ return (n||0).toLocaleString("pt-BR"); }
+function _avfData(iso){
+  if(!iso) return "-"; var d=new Date(iso); if(isNaN(d)) return "-";
+  return d.toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"2-digit",hour:"2-digit",minute:"2-digit"});
+}
+function _avfChip(v){
+  return '<span class="avf-chip avf-chip-'+_avfA(v)+'"><span aria-hidden="true">'+(AVF_ICONE[v]||"")+'</span>'+
+    esc(AVF_VEREDITOS[v]||v||"")+'</span>';
+}
+function esconderAvf(){ var v=el("view-avf"); if(v) v.style.display="none"; avfFecharModal(); _avfFocoAplicar(); }
+/* modo foco: guardado no navegador; quem é só avaliador começa nele */
+function _avfFocoLigado(){
+  var g=null; try{ g=localStorage.getItem("sb100_avf_foco"); }catch(_){}
+  return g===null ? CARGO==="avaliador" : g==="1";
+}
+function avfFoco(){
+  var on=!_avfFocoLigado();
+  try{ localStorage.setItem("sb100_avf_foco", on?"1":"0"); }catch(_){}
+  _avfFocoAplicar();
+}
+var _AVF_IC_ABRE='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',
+    _AVF_IC_FECHA='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
+function _avfFocoAplicar(){
+  var v=el("view-avf"); if(!v) return;
+  var on = _avfFocoLigado() && v.style.display!=="none" && AVF_ABA==="usuario";
+  v.classList.toggle("avf-foco", on);
+  document.body.classList.toggle("avf-foco-on", on);
+  var b=el("avf-foco-bt");
+  if(b){
+    b.innerHTML = on ? _AVF_IC_FECHA+"Sair do foco" : _AVF_IC_ABRE+"Modo foco";
+    b.title = on ? "Mostrar de novo a faixa verde, a barra do topo e os filtros"
+                 : "Esconder a faixa verde, a barra do topo e os filtros, para a figura e a avaliação ocuparem a tela";
+  }
+}
+function irAvaliacaoFiguras(){
+  el("view-home").style.display="none"; el("view-extract").style.display="none";
+  el("view-gpu").style.display="none"; el("view-equipe").style.display="none"; el("view-vet").style.display="none";
+  esconderFig();
+  el("view-avf").style.display="block";
+  el("topbar-tit").textContent="Análise de figuras"; setNav("avf");
+  aplicarHeroAba("avf");
+  // outra pessoa entrou nesta aba do navegador: o "minha" da lista era da anterior
+  if(AVF_DONO!==MEU_ID){ AVF_FILA=[]; AVF_ADM=null; AVF_ATUAL=null; AVF_SUJO=false; AVF_DONO=MEU_ID; }
+  el("avf-aba-admin").style.display = CARGO==="admin" ? "" : "none";
+  // sem o painel do admin, a linha de abas teria uma aba só: some
+  document.querySelector("#view-avf .avf-abas").style.display = CARGO==="admin" ? "" : "none";
+  el("view-avf").classList.toggle("sem-abas", CARGO!=="admin");
+  if(CARGO!=="admin") AVF_ABA="usuario";
+  avfAba(AVF_ABA);
+}
+function _avfAbaPintar(){
+  ["usuario","admin"].forEach(function(q){
+    var b=el("avf-aba-"+q); b.classList.toggle("ativo", AVF_ABA===q); b.setAttribute("aria-selected", AVF_ABA===q);
+    el("avf-"+q).style.display = AVF_ABA===q ? "" : "none";
+  });
+}
+function avfAba(q){
+  if(q==="admin" && CARGO!=="admin") q="usuario";
+  AVF_ABA=q; _avfAbaPintar(); _avfFocoAplicar();
+  if(q==="usuario"){ if(!AVF_FILA.length) avfCarregar(); }
+  else avfAdmCarregar(false);
+}
+
+/* ── usuário ── */
+async function avfCarregar(chave){
+  el("avf-card").innerHTML='<div class="md-vazio">Carregando as figuras…</div>';
+  try{
+    var r=await apiFetch(API+"/avaliacao-figuras/fila"); var j=await r.json();
+    if(!r.ok) throw new Error(j.detail||("HTTP "+r.status));
+    AVF_FILA=j.figuras||[]; if(j.vereditos) AVF_VEREDITOS=j.vereditos;
+    avfResumo(); avfFiltrar(chave);
+  }catch(e){ el("avf-card").innerHTML='<div class="md-vazio">Não carregou: '+esc(e.message)+'</div>'; }
+}
+function avfResumo(){
+  var tot=AVF_FILA.length, minhas=0, equipe=0;
+  AVF_FILA.forEach(function(f){ if(f.minha) minhas++; if(f.n_avaliacoes>0) equipe++; });
+  el("avf-b-total").textContent=_avfBr(tot); el("avf-b-minhas").textContent=_avfBr(minhas);
+  el("avf-b-faltam").textContent=_avfBr(tot-minhas); el("avf-b-equipe").textContent=_avfBr(equipe);
+  el("avf-resumo").innerHTML='<span><b>'+_avfBr(minhas)+'</b> de '+_avfBr(tot)+' avaliadas por você</span>'+
+    '<span><b>'+_avfBr(equipe)+'</b> já avaliadas pela equipe</span>';
+  var pct=tot ? Math.round(100*minhas/tot) : 0;
+  el("avf-prog-i").style.width=pct+"%";
+  el("avf-prog-txt").textContent=_avfBr(minhas)+" de "+_avfBr(tot)+" avaliadas por você ("+pct+"%)";
+}
+function avfFiltrar(chave){
+  chave = chave || AVF_IR_PARA; AVF_IR_PARA=null;
+  var m=AVF_FILTRO.m, cl=AVF_FILTRO.cl;
+  el("avf-mostrar").value=m; el("avf-classe").value=cl;
+  AVF_VIS=AVF_FILA.filter(function(f){
+    if(cl!=="todos" && f.tipo!==cl) return false;
+    if(m==="pendentes") return !f.minha;
+    if(m==="minhas") return !!f.minha;
+    return true;
+  });
+  AVF_POS=0;
+  if(chave){ var i=AVF_VIS.findIndex(function(f){ return f.pdf_id+"|"+f.bloco===chave; }); if(i>=0) AVF_POS=i; }
+  avfMostrar();
+}
+function avfPodeSair(){
+  return !AVF_SUJO || confirm("Você marcou algo nesta figura e não salvou. Sair dela mesmo assim?");
+}
+function avfFiltro(){
+  if(!avfPodeSair()){ el("avf-mostrar").value=AVF_FILTRO.m; el("avf-classe").value=AVF_FILTRO.cl; return; }
+  AVF_FILTRO={m:el("avf-mostrar").value, cl:el("avf-classe").value};
+  avfFiltrar();
+}
+function avfIr(d){
+  var n=AVF_POS+d; if(n<0 || n>AVF_VIS.length) return;
+  if(!avfPodeSair()) return;
+  AVF_POS=n; avfMostrar();
+}
+async function avfMostrar(){
+  var seq=++_avfSeq, tot=AVF_VIS.length;
+  AVF_SUJO=false; AVF_MODO="figura"; AVF_ZOOM=false;
+  el("avf-ant").disabled = AVF_POS<=0;
+  el("avf-prox").disabled = AVF_POS>=tot;
+  el("avf-pos").textContent = !tot ? "-" : AVF_POS<tot ? "Figura "+_avfBr(AVF_POS+1)+" de "+_avfBr(tot) : "Fim da lista";
+  if(!tot){ el("avf-card").innerHTML=_avfVazio(); return; }
+  if(AVF_POS>=tot){ el("avf-card").innerHTML=_avfFim(); return; }
+  var it=AVF_VIS[AVF_POS];
+  el("avf-card").innerHTML='<div class="md-vazio">Carregando a figura…</div>';
+  try{
+    var r=await apiFetch(API+"/avaliacao-figuras/figura?pdf_id="+encodeURIComponent(it.pdf_id)+"&bloco="+encodeURIComponent(it.bloco));
+    var j=await r.json();
+    if(seq!==_avfSeq) return;                         // já foi para outra figura
+    if(!r.ok) throw new Error(j.detail||("HTTP "+r.status));
+    AVF_ATUAL=j; AVF_PG=j.pagina_img;
+    var mi=j.minha||{};
+    AVF_FORM={veredito:mi.veredito||null, nota:mi.nota||null, feedback:mi.feedback||""};
+    _avfDesenhar();
+  }catch(e){ if(seq===_avfSeq) el("avf-card").innerHTML='<div class="md-vazio">Não carregou esta figura: '+esc(e.message)+'</div>'; }
+}
+function _avfVazio(){
+  var p=AVF_FILTRO.m==="pendentes";
+  return '<div class="avf-fim"><b>'+(p?"Nada pendente aqui":"Nenhuma figura com esses filtros")+'</b><p>'+
+    (p?"Você já avaliou todas as figuras deste filtro. Para rever o que avaliou, troque “Mostrar” para “Já avaliei”.":"Troque os filtros acima.")+'</p></div>';
+}
+function _avfFim(){
+  var faltam=AVF_FILA.filter(function(f){ return !f.minha; }).length;
+  return '<div class="avf-fim"><b>Fim da lista</b><p>'+
+    (faltam ? 'Ainda faltam '+_avfBr(faltam)+' figuras sem a sua avaliação. Recarregue a lista para continuar de onde a equipe está.'
+            : 'Você avaliou todas as figuras do acervo. Obrigado!')+'</p>'+
+    '<button type="button" class="filtro" onclick="avfIr(-1)">&#8592; Voltar à última figura</button> '+
+    '<button type="button" class="filtro ativo" onclick="avfCarregar()">Recarregar a lista</button></div>';
+}
+function _avfDesenhar(){
+  var f=AVF_ATUAL;
+  el("avf-card").innerHTML='<div class="avf-grade">'+
+    '<div class="avf-visor">'+
+      '<div class="avf-visor-cab">'+
+        '<div class="avf-seg" role="tablist" aria-label="O que mostrar">'+
+          '<button type="button" id="avf-m-figura" role="tab" onclick="avfModo(\'figura\')">Figura</button>'+
+          '<button type="button" id="avf-m-pagina" role="tab" onclick="avfModo(\'pagina\')">Página inteira do PDF</button>'+
+        '</div><span class="avf-onde" id="avf-onde"></span></div>'+
+      '<div class="avf-visor-corpo" id="avf-visor-corpo"></div>'+
+      '<div class="avf-visor-pe" id="avf-visor-pe"></div>'+
+    '</div>'+
+    '<div class="avf-lado">'+
+      '<div class="avf-lado-txt">'+
+        '<div class="avf-doc"><span class="fig-chip'+(f.tipo==="foto"?" foto":"")+'">'+esc(f.subtipo_rotulo||"")+'</span>'+
+          '<b title="'+_avfA(f.arquivo)+'">'+esc(f.titulo||f.arquivo||"")+'</b>'+
+          '<span class="avf-s">'+esc([f.autores,f.ano].filter(Boolean).join(" · "))+'</span></div>'+
+        (f.legenda?'<h4>Legenda do autor</h4><div class="avf-leg">'+esc(f.legenda)+'</div>':'')+
+        '<h4>Descrição do Chandra OCR 2<span class="avf-opc">é ela que você avalia</span></h4>'+
+        '<div class="avf-desc" id="avf-desc"></div>'+
+      '</div>'+
+      '<div class="avf-form">'+_avfFormHtml()+'</div>'+
+    '</div></div>';
+  el("avf-desc").appendChild(figTextoRico(f.descricao||"sem descrição"));
+  avfVisor(); _avfFormPintar();
+}
+
+/* bbox do layout: fração da página (0 a 1). Se vier em pixels, divide pelo tamanho da página. */
+function _avfCaixa(bb, pg){
+  if(!bb || bb.length<4) return "";
+  var b=bb.map(Number);
+  if(Math.max.apply(null,b)>1.5){ if(!(pg && pg.w && pg.h)) return ""; b=[b[0]/pg.w, b[1]/pg.h, b[2]/pg.w, b[3]/pg.h]; }
+  var x0=Math.max(0,b[0]), y0=Math.max(0,b[1]), x1=Math.min(1,b[2]), y1=Math.min(1,b[3]);
+  if(!(x1>x0 && y1>y0)) return "";
+  return '<i class="avf-caixa" style="left:'+(x0*100).toFixed(2)+'%;top:'+(y0*100).toFixed(2)+'%;width:'+
+    ((x1-x0)*100).toFixed(2)+'%;height:'+((y1-y0)*100).toFixed(2)+'%"></i>';
+}
+function avfModo(m){ AVF_MODO=m; AVF_ZOOM=false; if(m==="figura") AVF_PG=AVF_ATUAL.pagina_img; avfVisor(); }
+function avfZoom(){ AVF_ZOOM=!AVF_ZOOM; avfVisor(); }
+function avfVisor(){
+  var f=AVF_ATUAL; if(!f || !el("avf-visor-corpo")) return;
+  el("avf-m-figura").classList.toggle("on", AVF_MODO==="figura");
+  el("avf-m-pagina").classList.toggle("on", AVF_MODO==="pagina");
+  var corpo=el("avf-visor-corpo"), pe=el("avf-visor-pe"), dela=f.pagina_img, tot=f.total_paginas;
+  if(AVF_MODO==="figura"){
+    el("avf-onde").textContent="Página "+f.pagina+(tot?" de "+tot:"")+" · bloco "+f.bloco;
+    corpo.className="avf-visor-corpo";
+    corpo.innerHTML = f.img_url ? '<img class="avf-fig" src="'+_avfA(f.img_url)+'" alt="Figura da página '+f.pagina+'">'
+                                : '<div class="md-vazio">Esta figura não tem recorte. Veja na página inteira do PDF.</div>';
+    pe.innerHTML = dela && dela.img_url ?
+      '<button type="button" class="avf-mini" onclick="avfModo(\'pagina\')" title="Ver a página inteira do PDF">'+
+        '<span class="avf-pg-wrap"><img src="'+_avfA(dela.img_url)+'" alt="">'+_avfCaixa(f.bbox, dela)+'</span>'+
+        '<span>Ver a página '+f.pagina+' inteira<small>com a figura em destaque, para ler o contexto</small></span></button>' : '';
+    pe.style.display = pe.innerHTML ? "" : "none";
+    return;
+  }
+  var pg=AVF_PG, n=pg ? pg.n : f.pagina, naDaFig = n===f.pagina;
+  el("avf-onde").textContent="Página "+n+(tot?" de "+tot:"")+(naDaFig?" · figura em destaque":" · a figura está na página "+f.pagina);
+  corpo.className="avf-visor-corpo pagina"+(AVF_ZOOM?" zoom":"");
+  corpo.innerHTML = pg && pg.img_url ?
+    '<span class="avf-pg-wrap" onclick="avfZoom()" title="'+(AVF_ZOOM?"Clique para caber na tela":"Clique para ampliar")+'">'+
+      '<img src="'+_avfA(pg.img_url)+'" alt="Página '+n+' do PDF">'+(naDaFig?_avfCaixa(f.bbox, pg):"")+'</span>'
+    : '<div class="md-vazio">A imagem desta página não está no acervo. Use “Abrir o PDF original”.</div>';
+  pe.style.display="";
+  pe.innerHTML=
+    '<button type="button" class="filtro" onclick="avfPagina(-1)"'+(n>1?'':' disabled')+'>&#8592; Página anterior</button>'+
+    '<button type="button" class="filtro" onclick="avfPagina(1)"'+(tot && n>=tot?' disabled':'')+'>Próxima página &#8594;</button>'+
+    (naDaFig?'':'<button type="button" class="filtro" onclick="avfModo(\'pagina\');AVF_PG=AVF_ATUAL.pagina_img;avfVisor()">Voltar à página da figura</button>')+
+    '<span class="esp"></span>'+
+    '<button type="button" class="filtro" onclick="avfZoom()">'+(AVF_ZOOM?'Caber na tela':'Ampliar')+'</button>'+
+    '<button type="button" class="filtro" onclick="avfAbrirPdf(AVF_ATUAL.pdf_id,'+n+')">Abrir o PDF original</button>';
+}
+async function avfPagina(d){
+  var f=AVF_ATUAL; if(!f) return;
+  var n=(AVF_PG ? AVF_PG.n : f.pagina)+d; if(n<1) return;
+  var seq=_avfSeq;
+  try{
+    var r=await apiFetch(API+"/avaliacao-figuras/pagina?pdf_id="+encodeURIComponent(f.pdf_id)+"&n="+n);
+    var j=await r.json(); if(seq!==_avfSeq) return;
+    if(!r.ok) throw new Error(j.detail||("HTTP "+r.status));
+    AVF_PG=j; AVF_ZOOM=false; avfVisor();
+  }catch(e){ el("avf-onde").textContent=e.message; }
+}
+/* a janela abre antes da ida ao servidor: aberta depois, o navegador trata como pop-up */
+async function avfAbrirPdf(pdf_id, n){
+  var w=window.open("about:blank","_blank");
+  try{
+    var r=await apiFetch(API+"/avaliacao-figuras/pdf?pdf_id="+encodeURIComponent(pdf_id)); var j=await r.json();
+    if(!r.ok) throw new Error(j.detail||("HTTP "+r.status));
+    if(w) w.location.href=j.url+"#page="+n; else window.open(j.url+"#page="+n,"_blank");
+  }catch(e){ if(w) w.close(); alert("Não abriu o PDF: "+e.message); }
+}
+
+function _avfFormHtml(){
+  var notas=[[1,"Muito ruim"],[2,"Ruim"],[3,"Razoável"],[4,"Boa"],[5,"Ótima"]];
+  return '<div class="avf-perg">A descrição está correta?</div>'+
+    '<div class="avf-ver">'+["correta","parcial","incorreta"].map(function(v){
+      return '<button type="button" class="avf-v avf-v-'+v+'" data-v="'+v+'" aria-pressed="false" onclick="avfVeredito(\''+v+'\')"'+
+        ' title="'+_avfA(AVF_VEREDITOS[v])+'"><span class="ic" aria-hidden="true">'+AVF_ICONE[v]+'</span>'+
+        (v==="parcial"?"Em parte":esc(AVF_VEREDITOS[v]))+'</button>'; }).join("")+'</div>'+
+    '<div class="avf-perg">Qualidade da descrição<span class="avf-opc">opcional · 1 muito ruim, 5 ótima</span></div>'+
+    '<div class="avf-nota">'+notas.map(function(n){
+      return '<button type="button" data-n="'+n[0]+'" aria-pressed="false" onclick="avfNota('+n[0]+')" title="'+n[0]+' de 5: '+n[1]+'">'+
+        '<b>'+n[0]+'</b></button>'; }).join("")+'</div>'+
+    '<div class="avf-perg">Feedback<span class="avf-opc">opcional</span></div>'+
+    '<textarea id="avf-feedback" class="eq-inp" rows="2" maxlength="4000" oninput="avfFeedback(this.value)" '+
+      'onkeydown="if((event.ctrlKey||event.metaKey)&&event.key===\'Enter\'){event.preventDefault();avfSalvar();}" '+
+      'placeholder="O que está errado ou faltando? Ex.: a legenda fala em t/ha e a descrição diz kg/ha; faltou a série de 2019."></textarea>'+
+    '<div class="avf-acoes"><span class="avf-msg" id="avf-msg"></span>'+
+      '<button type="button" class="filtro" onclick="avfIr(1)" title="Vai para a próxima sem gravar nada">Pular</button>'+
+      '<button type="button" class="btn-parser" id="avf-salvar" onclick="avfSalvar()" title="Ctrl+Enter no feedback também salva">Salvar e ir para a próxima</button></div>';
+}
+function _avfFormPintar(){
+  document.querySelectorAll("#avf-card .avf-v").forEach(function(b){
+    var on=b.dataset.v===AVF_FORM.veredito; b.classList.toggle("on",on); b.setAttribute("aria-pressed",on); });
+  document.querySelectorAll("#avf-card .avf-nota button").forEach(function(b){
+    var on=+b.dataset.n===AVF_FORM.nota; b.classList.toggle("on",on); b.setAttribute("aria-pressed",on); });
+  var t=el("avf-feedback"); if(t && t.value!==AVF_FORM.feedback) t.value=AVF_FORM.feedback;
+  var s=el("avf-salvar"); if(s) s.disabled=!AVF_FORM.veredito;
+  var m=el("avf-msg"), mi=AVF_ATUAL && AVF_ATUAL.minha;
+  if(s) s.title = AVF_FORM.veredito ? "Ctrl+Enter no feedback também salva" : "Diga antes se a descrição está correta";
+  if(m) m.textContent = !AVF_SUJO && mi ? "Você avaliou em "+_avfData(mi.atualizado_em)+". Salvar troca a avaliação." : "";
+}
+function avfVeredito(v){
+  AVF_FORM.veredito = AVF_FORM.veredito===v ? null : v; AVF_SUJO=true; _avfFormPintar();
+  // errada ou em parte: o mais útil é dizer o quê
+  if(AVF_FORM.veredito && AVF_FORM.veredito!=="correta" && !AVF_FORM.feedback){ var t=el("avf-feedback"); if(t) t.focus(); }
+}
+function avfNota(n){ AVF_FORM.nota = AVF_FORM.nota===n ? null : n; AVF_SUJO=true; _avfFormPintar(); }
+function avfFeedback(v){ AVF_FORM.feedback=v; AVF_SUJO=true; var s=el("avf-salvar"); if(s) s.disabled=!AVF_FORM.veredito; }
+async function avfSalvar(){
+  if(!AVF_ATUAL || !AVF_FORM.veredito) return;
+  var b=el("avf-salvar"), m=el("avf-msg");
+  b.disabled=true; b.textContent="Salvando…";
+  try{
+    var r=await apiFetch(API+"/avaliacao-figuras/minha",{method:"PUT",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({pdf_id:AVF_ATUAL.pdf_id, bloco:AVF_ATUAL.bloco, veredito:AVF_FORM.veredito,
+                           nota:AVF_FORM.nota, feedback:AVF_FORM.feedback})});
+    var j=await r.json();
+    if(!r.ok) throw new Error(j.detail||("HTTP "+r.status));
+    var it=AVF_FILA.find(function(f){ return f.pdf_id===AVF_ATUAL.pdf_id && f.bloco===AVF_ATUAL.bloco; });
+    if(it){ if(!it.minha) it.n_avaliacoes++; it.minha=AVF_FORM.veredito; }
+    AVF_SUJO=false; AVF_ADM=null; FIG_EM=0;           // o painel do admin e a aba Figuras buscam de novo
+    avfResumo(); AVF_POS++; avfMostrar();
+  }catch(e){
+    b.disabled=false; b.textContent="Salvar e ir para a próxima";
+    m.innerHTML='<span style="color:var(--vermelho)">Não salvou: '+esc(e.message)+'</span>';
+  }
+}
+document.addEventListener("keydown", function(e){
+  var v=el("view-avf"); if(!v || v.style.display==="none" || AVF_ABA!=="usuario") return;
+  var ov=el("avf-overlay"); if(ov && ov.style.display!=="none") return;
+  var tag=(e.target && e.target.tagName)||"";
+  if(tag==="TEXTAREA" || tag==="INPUT" || tag==="SELECT" || e.ctrlKey || e.metaKey || e.altKey) return;
+  if(e.key==="ArrowRight"){ e.preventDefault(); avfIr(1); }
+  else if(e.key==="ArrowLeft"){ e.preventDefault(); avfIr(-1); }
+});
+
+/* ── admin ── */
+async function avfAdmCarregar(forcar){
+  if(AVF_ADM && !forcar){ avfAdmRender(); return; }
+  el("avf-tab").innerHTML='<tbody><tr><td class="md-vazio">Carregando as avaliações…</td></tr></tbody>';
+  try{
+    var r=await apiFetch(API+"/avaliacao-figuras/todas"); var j=await r.json();
+    if(!r.ok) throw new Error(j.detail||("HTTP "+r.status));
+    AVF_ADM=j; if(j.vereditos) AVF_VEREDITOS=j.vereditos;
+    var s=el("avf-f-pessoa"), antes=s.value;
+    s.innerHTML='<option value="">Todos</option>'+(j.avaliadores||[]).map(function(p){
+      return '<option value="'+_avfA(p.id)+'">'+esc(p.nome||p.email||p.id)+'</option>'; }).join("");
+    s.value = Array.prototype.some.call(s.options, function(o){ return o.value===antes; }) ? antes : "";
+    _avfAdmTiles(); _avfAdmPessoas(); avfAdmRender();
+  }catch(e){
+    el("avf-tiles").innerHTML=""; el("avf-tab-pessoas").innerHTML="";
+    el("avf-tab").innerHTML='<tbody><tr><td class="md-vazio">Não carregou: '+esc(e.message)+'</td></tr></tbody>';
+  }
+}
+function _avfPct(a,b){ return b ? Math.round(100*a/b)+"%" : "-"; }
+function _avfNum(x){ return x==null ? "-" : String(x).replace(".",","); }
+function _avfAdmTiles(){
+  var r=AVF_ADM.resumo||{}, pv=r.por_veredito||{};
+  var tile=function(n,l,s,ic){ return '<div class="avf-tile">'+(ic||"")+'<div class="n">'+n+'</div><div class="l">'+l+'</div>'+(s?'<div class="s">'+s+'</div>':'')+'</div>'; };
+  el("avf-tiles").innerHTML=
+    tile(_avfBr(r.avaliacoes),"Avaliações")+
+    tile(_avfBr(r.figuras_avaliadas),"Figuras avaliadas","de "+_avfBr(r.figuras_total)+" ("+_avfPct(r.figuras_avaliadas,r.figuras_total)+")")+
+    tile(_avfBr(r.avaliadores),"Avaliadores")+
+    ["correta","parcial","incorreta"].map(function(v){
+      return tile(_avfBr(pv[v]), esc(AVF_VEREDITOS[v]), _avfPct(pv[v], r.avaliacoes)+" das avaliações",
+                  '<span class="avf-ic avf-ic-'+v+'" aria-hidden="true">'+AVF_ICONE[v]+'</span>'); }).join("")+
+    tile(r.nota_media!=null ? _avfNum(r.nota_media)+'<small> / 5</small>' : "-", "Nota média");
+}
+function _avfAdmPessoas(){
+  var ps=AVF_ADM.avaliadores||[];
+  el("avf-tab-pessoas").innerHTML = !ps.length ? '<tbody><tr><td class="md-vazio">Ninguém avaliou ainda.</td></tr></tbody>' :
+    '<thead><tr><th>Avaliador</th><th class="num">Avaliações</th><th class="num">✓ Correta</th><th class="num">◐ Em parte</th>'+
+    '<th class="num">✕ Incorreta</th><th class="num">Nota média</th><th>Última avaliação</th></tr></thead><tbody>'+
+    ps.map(function(p, i){
+      return '<tr class="clic" onclick="avfAdmPessoa('+i+')" title="Ver só as avaliações de '+_avfA(p.nome||p.email)+'">'+
+        '<td><b>'+esc(p.nome||"-")+'</b><div class="avf-s">'+esc(p.email||"")+'</div></td>'+
+        '<td class="num">'+_avfBr(p.avaliacoes)+'</td><td class="num">'+_avfBr(p.correta)+'</td>'+
+        '<td class="num">'+_avfBr(p.parcial)+'</td><td class="num">'+_avfBr(p.incorreta)+'</td>'+
+        '<td class="num">'+_avfNum(p.nota_media)+'</td><td class="avf-s">'+_avfData(p.ultima)+'</td></tr>'; }).join("")+'</tbody>';
+}
+function avfAdmPessoa(i){
+  var p=(AVF_ADM.avaliadores||[])[i]; if(!p) return;
+  el("avf-f-pessoa").value=p.id; avfAdmRender();
+  el("avf-f-busca").scrollIntoView({behavior:"smooth", block:"center"});
+}
+function avfAdmFiltro(){ clearTimeout(_avfT); _avfT=setTimeout(avfAdmRender,150); }
+function _avfAdmPassa(a){
+  var p=el("avf-f-pessoa").value, v=el("avf-f-veredito").value, cl=el("avf-f-classe").value,
+      so=el("avf-f-feedback").checked, termos=_semAcento(el("avf-f-busca").value).split(/\s+/).filter(Boolean);
+  if(p && a.avaliador_id!==p) return false;
+  if(v && a.veredito!==v) return false;
+  if(cl!=="todos" && a.tipo!==cl) return false;
+  if(so && !(a.feedback||"").trim()) return false;
+  if(termos.length){
+    var alvo=_semAcento([a.titulo,a.arquivo,a.feedback,a.avaliador_nome,a.avaliador_email,a.subtipo_rotulo,a.bloco].join(" "));
+    for(var i=0;i<termos.length;i++) if(alvo.indexOf(termos[i])<0) return false;
+  }
+  return true;
+}
+function avfAdmRender(){
+  if(!AVF_ADM) return;
+  var todas=AVF_ADM.avaliacoes||[];
+  AVF_ADM_VIS=todas.filter(_avfAdmPassa);
+  el("avf-f-info").textContent=_avfBr(AVF_ADM_VIS.length)+" de "+_avfBr(todas.length)+" avaliações";
+  el("avf-btn-csv").disabled=!AVF_ADM_VIS.length;
+  if(!AVF_ADM_VIS.length){
+    el("avf-tab").innerHTML='<tbody><tr><td class="md-vazio">'+(todas.length?"Nenhuma avaliação com esses filtros.":"Ninguém avaliou ainda.")+'</td></tr></tbody>';
+    return;
+  }
+  el("avf-tab").innerHTML='<thead><tr><th>Figura</th><th>Documento</th><th>Avaliador</th><th>Veredito</th>'+
+    '<th class="num">Nota</th><th>Feedback</th><th>Quando</th></tr></thead><tbody>'+
+    AVF_ADM_VIS.map(function(a, i){
+      return '<tr class="clic" onclick="avfAdmAbrir('+i+')">'+
+        '<td class="avf-th">'+(a.img_url?'<img loading="lazy" src="'+_avfA(a.img_url)+'" alt="">':'<span class="sem">sem recorte</span>')+'</td>'+
+        '<td><div class="avf-tit" title="'+_avfA(a.titulo)+'">'+esc(a.titulo)+'</div><div class="avf-s">p. '+a.pagina+' · '+
+          esc(a.subtipo_rotulo||a.tipo||"")+(a.descricao_mudou?' · <span class="avf-aviso" title="A descrição foi trocada depois desta avaliação">descrição mudou</span>':'')+'</div></td>'+
+        '<td><b>'+esc(a.avaliador_nome||"-")+'</b><div class="avf-s">'+esc(a.avaliador_email||"")+'</div></td>'+
+        '<td>'+_avfChip(a.veredito)+'</td>'+
+        '<td class="num">'+(a.nota ? a.nota+"/5" : "-")+'</td>'+
+        '<td><div class="avf-fb">'+(a.feedback ? esc(a.feedback) : '<span class="avf-s">-</span>')+'</div></td>'+
+        '<td class="avf-s" style="white-space:nowrap">'+_avfData(a.atualizado_em)+'</td></tr>'; }).join("")+'</tbody>';
+}
+function avfAdmAbrir(i){
+  var a=AVF_ADM_VIS[i]; if(!a) return;
+  var daFig=(AVF_ADM.avaliacoes||[]).filter(function(x){ return x.pdf_id===a.pdf_id && x.bloco===a.bloco; });
+  var ov=el("avf-overlay");
+  if(!ov){
+    ov=document.createElement("div"); ov.id="avf-overlay"; ov.className="painel-overlay";
+    ov.onclick=function(e){ if(e.target===ov) avfFecharModal(); };
+    document.body.appendChild(ov); document.addEventListener("keydown", _avfTeclaModal);
+  }
+  ov.dataset.i=i;
+  ov.innerHTML='<div class="fig-modal">'+
+    '<div class="painel-cab"><b>'+esc(a.titulo)+' · p. '+a.pagina+'</b>'+
+      '<span style="font-size:12px;color:var(--cinza);margin-left:auto;margin-right:12px;white-space:nowrap">'+(i+1)+' de '+AVF_ADM_VIS.length+'</span>'+
+      '<span class="painel-x" onclick="avfFecharModal()" title="Fechar (Esc)">&#10005;</span></div>'+
+    '<div class="fig-modal-corpo">'+
+      '<div class="fig-modal-img">'+(a.img_url?'<img src="'+_avfA(a.img_url)+'" alt="">':'<span class="sem">sem recorte</span>')+'</div>'+
+      '<div class="fig-modal-txt">'+
+        '<h4 style="margin-top:0">Avaliações desta figura ('+daFig.length+')</h4>'+
+        daFig.map(function(x){
+          return '<div class="avf-av'+(x===a?' atual':'')+'"><div class="avf-av-cab"><b>'+esc(x.avaliador_nome||"-")+'</b>'+_avfChip(x.veredito)+
+            (x.nota?'<span class="avf-s">qualidade '+x.nota+'/5</span>':'')+'<span class="avf-s" style="margin-left:auto">'+_avfData(x.atualizado_em)+'</span></div>'+
+            (x.feedback?'<div class="avf-av-fb">'+esc(x.feedback)+'</div>':'<div class="avf-s" style="margin-top:4px">sem feedback</div>')+'</div>'; }).join("")+
+        (a.legenda?'<h4>Legenda do autor</h4><div>'+esc(a.legenda)+'</div>':'')+
+        '<h4>Descrição que '+esc(a.avaliador_nome||"a pessoa")+' avaliou</h4>'+
+        (a.descricao_mudou?'<div class="avf-aviso-box">A descrição desta figura foi trocada depois desta avaliação (extração nova ou correção na tela Analisar).</div>':'')+
+        '<div class="fig-desc-full" id="avf-adm-desc"></div>'+
+        '<h4>De onde vem</h4><div class="meta"><span>Arquivo</span><span>'+esc(a.arquivo||"-")+'</span>'+
+          '<span>Página</span><span>'+a.pagina+' (bloco '+esc(a.bloco)+')</span>'+
+          '<span>Tipo</span><span>'+esc(a.subtipo_rotulo||a.tipo||"-")+'</span>'+
+          '<span>Avaliada em</span><span>'+_avfData(a.criado_em)+(a.atualizado_em && a.atualizado_em!==a.criado_em?' (mudou em '+_avfData(a.atualizado_em)+')':'')+'</span></div>'+
+      '</div></div>'+
+    '<div class="fig-modal-pe">'+
+      '<button type="button" class="filtro" onclick="avfAdmAbrir('+(i-1)+')"'+(i>0?'':' disabled')+'>&#8592; Anterior</button>'+
+      '<button type="button" class="filtro" onclick="avfAdmAbrir('+(i+1)+')"'+(i<AVF_ADM_VIS.length-1?'':' disabled')+'>Próxima &#8594;</button>'+
+      '<span class="esp"></span>'+
+      '<button type="button" class="filtro" onclick="avfAbrirPdf(AVF_ADM_VIS['+i+'].pdf_id,'+a.pagina+')">Abrir o PDF na página '+a.pagina+'</button>'+
+      (a.existe?'<button type="button" class="filtro ativo" onclick="avfAvaliarEsta('+i+')">Ver na tela de avaliação</button>':'')+
+    '</div></div>';
+  el("avf-adm-desc").appendChild(figTextoRico(a.descricao||"sem descrição"));
+  ov.style.display="flex";
+}
+function avfFecharModal(){ var ov=el("avf-overlay"); if(ov) ov.style.display="none"; }
+function _avfTeclaModal(e){
+  var ov=el("avf-overlay"); if(!ov || ov.style.display==="none") return;
+  var i=+ov.dataset.i;
+  if(e.key==="Escape") avfFecharModal();
+  else if(e.key==="ArrowLeft" && i>0) avfAdmAbrir(i-1);
+  else if(e.key==="ArrowRight" && i<AVF_ADM_VIS.length-1) avfAdmAbrir(i+1);
+}
+/* do painel para a tela de avaliação, na mesma figura (o admin também avalia) */
+function avfAvaliarEsta(i){
+  var a=AVF_ADM_VIS[i]; if(!a) return;
+  if(!avfPodeSair()) return;
+  avfFecharModal();
+  AVF_FILTRO={m:"todas", cl:"todos"}; AVF_ABA="usuario"; _avfAbaPintar();
+  var k=a.pdf_id+"|"+a.bloco;
+  if(!AVF_FILA.length) avfCarregar(k); else avfFiltrar(k);
+  el("view-avf").scrollTop=0;
+}
+function avfCsv(){
+  var cols=[["Documento","titulo"],["Arquivo","arquivo"],["Página","pagina"],["Bloco","bloco"],["Classe","tipo"],
+            ["Tipo","subtipo_rotulo"],["Avaliador","avaliador_nome"],["E-mail","avaliador_email"],["Veredito","veredito_rotulo"],
+            ["Nota de qualidade","nota"],["Feedback","feedback"],["Descrição avaliada","descricao"],
+            ["Descrição mudou depois","descricao_mudou"],["Avaliada em","criado_em"],["Atualizada em","atualizado_em"]];
+  var q=function(v){
+    if(v===true) v="sim"; else if(v===false) v="não";
+    v = v==null ? "" : String(v);
+    if(/^[=+\-@]/.test(v)) v="'"+v;                   // o Excel não executa como fórmula
+    return '"'+v.replace(/"/g,'""')+'"';
+  };
+  var linhas=[cols.map(function(c){ return q(c[0]); }).join(";")].concat(
+    AVF_ADM_VIS.map(function(a){ return cols.map(function(c){ return q(a[c[1]]); }).join(";"); }));
+  var u=URL.createObjectURL(new Blob(["﻿"+linhas.join("\r\n")],{type:"text/csv;charset=utf-8"})), l=document.createElement("a");
+  l.href=u; l.download="avaliacoes_figuras_"+new Date().toISOString().slice(0,10)+".csv";
+  document.body.appendChild(l); l.click(); l.remove();
+  setTimeout(function(){ URL.revokeObjectURL(u); }, 1500);
+}
+
 /* init */
 montarFiltros(); montarSituacoes();
 try{
   HERO_ABERTO = sessionStorage.getItem("sb100_hero") === "1";
-  ["gpu","vet","fig"].forEach(function(k){ HERO_ABAS[k] = sessionStorage.getItem("sb100_hero_"+k) === "1"; });
+  ["gpu","vet","fig","avf"].forEach(function(k){ HERO_ABAS[k] = sessionStorage.getItem("sb100_hero_"+k) === "1"; });
   var _pp = sessionStorage.getItem("sb100_pp");
   if(_pp !== null){ POR_PAGINA = parseInt(_pp,10)||0; MOSTRANDO = POR_PAGINA || 1e9;
     var _s = el("por-pagina"); if(_s) _s.value = String(POR_PAGINA); }
@@ -3635,7 +4397,23 @@ async function sair(expirou){
   el("login-pass").value="";
 }
 
+/* ── cargo "avaliador": só a aba Análise de figuras ──
+   Quem decide é o servidor: toda rota recusa esse cargo, menos as da avaliação
+   (api/auth.py). Aqui só some da tela o que ele não conseguiria abrir. */
+function soAvaliador(){ return CARGO==="avaliador"; }
+function aplicarCargo(){
+  var so=soAvaliador();
+  ["nav-home","nav-extract","nav-gpu","nav-vet","nav-fig","nav-equipe"].forEach(function(id){
+    var n=el(id); if(n) n.style.display = so ? "none" : ""; });
+  document.querySelectorAll(".topbar .btn-top, .sb-plan, #mc-historico").forEach(function(n){
+    n.style.display = so ? "none" : ""; });
+}
+/* nas funções que abrem as outras abas: o avaliador cai na dele */
+function _soAvaliacao(){ if(!soAvaliador()) return false; irAvaliacaoFiguras(); return true; }
+
 async function iniciar(){
+  aplicarCargo();
+  if(soAvaliador()){ irAvaliacaoFiguras(); return; }
   el("lista").innerHTML='<div class="md-vazio">Carregando documentos…</div>';
   mostrarUltimaSync();
   try{ await carregarDocumentos(); }

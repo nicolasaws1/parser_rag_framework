@@ -21,7 +21,13 @@ from supabase import create_client
 # A service_role NUNCA vai para o front — ela ignora RLS e é chave de servidor.
 _pub = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_ANON_KEY"])
 
-CARGOS = ("admin", "curador", "leitor")
+CARGOS = ("admin", "curador", "leitor", "avaliador")
+
+# "avaliador" só avalia descrições de figura (aba Análise de figuras). Toda rota
+# que exige login recusa esse cargo, menos as que dizem `avaliador=True`: as da
+# avaliação, o registro de entrada e saída e a própria conta. Assim uma rota
+# nova nasce fechada para ele, em vez de depender de alguém lembrar de fechar.
+SO_AVALIACAO = "avaliador"
 
 
 def token_do(pedido: Request) -> str | None:
@@ -59,16 +65,19 @@ def usuario_do(pedido: Request, sb) -> dict | None:
             "cargo": perfil.get("role") or "leitor"}
 
 
-def exigir_usuario(pedido: Request, sb) -> dict:
-    """Barra quem não está autenticado."""
+def exigir_usuario(pedido: Request, sb, avaliador: bool = False) -> dict:
+    """Barra quem não está autenticado e, se a rota não for da avaliação de
+    figuras (`avaliador=True`), quem tem o cargo de avaliador."""
     u = usuario_do(pedido, sb)
     if not u:
         raise HTTPException(401, "faça login para continuar")
+    if u["cargo"] == SO_AVALIACAO and not avaliador:
+        raise HTTPException(403, "seu acesso é só à aba Análise de figuras")
     return u
 
 
 def exigir_cargo(pedido: Request, sb, *cargos: str) -> dict:
-    u = exigir_usuario(pedido, sb)
+    u = exigir_usuario(pedido, sb, avaliador=SO_AVALIACAO in cargos)
     if cargos and u["cargo"] not in cargos:
         raise HTTPException(403, f"esta ação exige cargo: {', '.join(cargos)}")
     return u

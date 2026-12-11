@@ -527,7 +527,7 @@ def registrar(evento: str, ator=None, alvo=None, detalhe=None, ip=None) -> None:
 @app.post("/api/log", tags=["auditoria"])
 def anotar(ev: EventoLog, pedido: Request):
     """Usado pelo front para registrar login e logout."""
-    quem = auth.exigir_usuario(pedido, sb)
+    quem = auth.exigir_usuario(pedido, sb, avaliador=True)
     if ev.evento not in EVENTOS:
         raise HTTPException(400, f"evento desconhecido; use um de {sorted(EVENTOS)}")
     # o ator vem do token: uma trilha de auditoria em que o cliente escolhe o
@@ -1223,11 +1223,12 @@ from api import figuras as _fig  # noqa: E402
 def figuras_listar(pedido: Request):
     """Todas as figuras extraídas, de qualquer documento, com o tipo lido da
     descrição do Chandra e a URL assinada do recorte."""
-    auth.exigir_usuario(pedido, sb)
-    figs = _fig.listar(sb)
+    quem = auth.exigir_usuario(pedido, sb)
+    figs = _avf.anexar(_fig.listar(sb), _avf_lidas(), quem["cargo"] == "admin")
     urls = _signed_lote([f["figura"] for f in figs if f.get("figura")])
     return {"figuras": [{**f, "img_url": urls.get(f.get("figura"))} for f in figs],
-            "tipos": _fig.contagem(figs), "documentos": len({f["pdf_id"] for f in figs})}
+            "tipos": _fig.contagem(figs), "documentos": len({f["pdf_id"] for f in figs}),
+            "avaliadas": sum(1 for f in figs if (f.get("avaliacao") or {}).get("n"))}
 
 
 class PedidoFiguras(BaseModel):
@@ -1235,6 +1236,7 @@ class PedidoFiguras(BaseModel):
     subtipo: str = "todos"
     subtipos: list[str] = []          # seleção múltipla da tela; vazio = todos
     tipo: str = "todos"
+    avaliacao: str = "todos"          # todos | avaliadas | sem | correta | parcial | incorreta
 
 
 @app.post("/api/figuras/dataset", tags=["figuras"])
@@ -1242,7 +1244,10 @@ def figuras_dataset(ped: PedidoFiguras, pedido: Request):
     """Começa a montar o zip (imagens + figuras.csv + figuras.jsonl) com as
     figuras que passam nos filtros da tela. O site acompanha pela tarefa."""
     quem = auth.exigir_usuario(pedido, sb)
-    figs = _fig.filtrar(_fig.listar(sb), ped.q, ped.subtipo, ped.tipo, ped.subtipos)
+    if ped.avaliacao not in _fig.AVALIACOES:
+        raise HTTPException(400, f"avaliacao deve ser um de {', '.join(_fig.AVALIACOES)}")
+    figs = _avf.anexar(_fig.listar(sb), _avf_lidas(), quem["cargo"] == "admin")
+    figs = _fig.filtrar(figs, ped.q, ped.subtipo, ped.tipo, ped.subtipos, ped.avaliacao)
     if not figs:
         raise HTTPException(400, "nenhuma figura com esses filtros")
     baixar = lambda caminho: sb.storage.from_(IMG_BUCKET).download(caminho)  # noqa: E731
@@ -1266,6 +1271,155 @@ def figuras_dataset_zip(tid: str, pedido: Request):
         raise HTTPException(404, "o zip não está pronto ou expirou: gere de novo")
     nome = f"figuras_sb100_{datetime.now().strftime('%Y%m%d-%H%M')}.zip"
     return FileResponse(p, media_type="application/zip", filename=nome)
+
+
+# ───────────────────────── análise de figuras ──────────────────────────────
+# Cada pessoa avalia a descrição de uma figura por vez, vendo a página inteira
+# do PDF; o painel com todas as avaliações e o nome de quem fez é só do admin.
+# O cargo "avaliador" só entra nas rotas daqui marcadas com avaliador=True.
+from api import avaliacao_figuras as _avf  # noqa: E402
+
+_SEM_TABELA_AVF = ("a tabela de avaliações ainda não existe no banco: rodar "
+                   "supabase/008_avaliacao_figuras.sql no SQL Editor do Supabase")
+
+
+def _avf_todas() -> list[dict]:
+    try:
+        return _avf.todas(sb)
+    except Exception:
+        raise HTTPException(503, _SEM_TABELA_AVF)
+
+
+def _avf_lidas() -> list[dict]:
+    """Para a aba Figuras: sem a tabela (migração 008 não aplicada), sem avaliação."""
+    try:
+        return _avf.todas(sb)
+    except Exception:
+        return []
+
+
+def _avf_id(pdf_id: str) -> None:
+    try:
+        UUID(pdf_id)
+    except ValueError:
+        raise HTTPException(404, f"'{pdf_id}' não é um id de documento")
+
+
+def _avf_pagina(pdf_id: str, n: int) -> dict | None:
+    try:
+        r = (sb.table("page_images").select("page_number,image_file,width,height")
+             .eq("pdf_id", pdf_id).eq("page_number", n).execute().data)
+    except Exception:
+        # schema sem as colunas de metadados por página
+        r = (sb.table("page_images").select("page_number,image_file")
+             .eq("pdf_id", pdf_id).eq("page_number", n).execute().data)
+    if not r:
+        return None
+    p = r[0]
+    return {"n": n, "img_url": _signed_lote([p["image_file"]]).get(p["image_file"]),
+            "w": p.get("width"), "h": p.get("height")}
+
+
+@app.get("/api/avaliacao-figuras/fila", tags=["análise de figuras"])
+def avf_fila(pedido: Request):
+    """As figuras na ordem de avaliar, com o que eu já disse de cada uma. Leve:
+    sem descrição nem URL; cada figura vem inteira em /figura."""
+    quem = auth.exigir_usuario(pedido, sb, avaliador=True)
+    itens = _avf.fila(_fig.listar(sb), _avf_todas(), quem["id"])
+    return {"figuras": itens, "total": len(itens),
+            "minhas": sum(1 for x in itens if x["minha"]), "vereditos": _avf.VEREDITOS}
+
+
+@app.get("/api/avaliacao-figuras/figura", tags=["análise de figuras"])
+def avf_figura(pdf_id: str, bloco: str, pedido: Request):
+    """Uma figura para avaliar: o recorte, a página do PDF onde ela está (com a
+    caixa da figura), a legenda, a descrição e a minha avaliação, se houver."""
+    quem = auth.exigir_usuario(pedido, sb, avaliador=True)
+    _avf_id(pdf_id)
+    f = _avf.achar(_fig.listar(sb), pdf_id, bloco)
+    if not f:
+        raise HTTPException(404, "figura não encontrada (o documento foi extraído de novo?)")
+    total = sb.table("pdfs").select("total_pages").eq("id", pdf_id).execute().data
+    try:
+        minha = _avf.minha(sb, quem["id"], pdf_id, bloco)
+    except Exception:
+        minha = None                      # tabela ainda não criada: a tela avisa ao gravar
+    return {**{k: f.get(k) for k in ("pdf_id", "bloco", "pagina", "tipo", "subtipo_rotulo", "titulo",
+                                    "autores", "ano", "arquivo", "doi", "legenda", "descricao",
+                                    "bbox", "editado")},
+            "img_url": _signed_lote([f["figura"]]).get(f["figura"]) if f.get("figura") else None,
+            "pagina_img": _avf_pagina(pdf_id, f["pagina"]),
+            "total_paginas": total[0].get("total_pages") if total else None,
+            "minha": minha}
+
+
+@app.get("/api/avaliacao-figuras/pagina", tags=["análise de figuras"])
+def avf_pagina(pdf_id: str, n: int, pedido: Request):
+    """Outra página do mesmo PDF, para ler o contexto da figura (a legenda às
+    vezes fica na página seguinte)."""
+    auth.exigir_usuario(pedido, sb, avaliador=True)
+    _avf_id(pdf_id)
+    p = _avf_pagina(pdf_id, n)
+    if not p:
+        raise HTTPException(404, f"o documento não tem a página {n}")
+    return p
+
+
+class PedidoAvaliacaoFigura(BaseModel):
+    pdf_id: str
+    bloco: str
+    veredito: str
+    nota: int | None = None
+    feedback: str = ""
+
+
+@app.put("/api/avaliacao-figuras/minha", tags=["análise de figuras"])
+def avf_gravar(p: PedidoAvaliacaoFigura, pedido: Request):
+    """Grava a minha avaliação desta figura; se já havia uma, troca."""
+    quem = auth.exigir_usuario(pedido, sb, avaliador=True)
+    _avf_id(p.pdf_id)
+    limitar(pedido, "edicao", f"avf-{p.pdf_id}-{p.bloco}")
+    try:
+        feedback = _avf.conferir(p.veredito, p.nota, p.feedback)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    f = _avf.achar(_fig.listar(sb), p.pdf_id, p.bloco)
+    if not f:
+        raise HTTPException(404, "figura não encontrada (o documento foi extraído de novo?)")
+    try:
+        return _avf.gravar(sb, quem, f, p.veredito, p.nota, feedback)
+    except Exception:
+        raise HTTPException(503, _SEM_TABELA_AVF)
+
+
+@app.get("/api/avaliacao-figuras/pdf", tags=["análise de figuras"])
+def avf_pdf(pdf_id: str, pedido: Request):
+    """O PDF original, para quem avalia ler a figura no contexto. Só de documento
+    com figura para avaliar: por aqui o avaliador não abre o resto do acervo."""
+    auth.exigir_usuario(pedido, sb, avaliador=True)
+    _avf_id(pdf_id)
+    limitar(pedido, "leitura", pdf_id)
+    if not any(f["pdf_id"] == pdf_id for f in _avf.avaliaveis(_fig.listar(sb))):
+        raise HTTPException(404, "este documento não tem figura para avaliar")
+    linha = sb.table("pdfs").select("pdf_file").eq("id", pdf_id).execute().data
+    if not linha:
+        raise HTTPException(404, "PDF não encontrado")
+    try:
+        res = sb.storage.from_("pdfs").create_signed_url(linha[0]["pdf_file"], URL_TTL)
+    except Exception as e:
+        raise HTTPException(404, f"o binário não está no bucket: {e}")
+    return {"arquivo": linha[0]["pdf_file"], "url": res.get("signedURL") or res.get("signedUrl")}
+
+
+@app.get("/api/avaliacao-figuras/todas", tags=["análise de figuras"])
+def avf_todas(pedido: Request):
+    """Painel do admin: todas as avaliações, com o nome de quem fez cada uma."""
+    auth.exigir_cargo(pedido, sb, "admin")
+    dados = _avf.painel(_avf_todas(), _fig.listar(sb))
+    urls = _signed_lote(list({a["figura"] for a in dados["avaliacoes"] if a.get("figura")}))
+    for a in dados["avaliacoes"]:
+        a["img_url"] = urls.get(a["figura"]) if a.get("figura") else None
+    return dados
 
 
 @app.get("/api/curadoria/ultima", tags=["curadoria"])
@@ -1497,7 +1651,7 @@ def auth_editar_eu(dados: MinhaConta, pedido: Request):
     sério: sem isso, um computador deixado aberto vira sequestro de conta.
     Trocar so' o nome nao exige, porque nao muda quem pode entrar.
     """
-    eu = auth.exigir_usuario(pedido, sb)
+    eu = auth.exigir_usuario(pedido, sb, avaliador=True)
     limitar(pedido, "edicao", "conta")
 
     sensivel = bool(dados.email or dados.senha_nova)

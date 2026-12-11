@@ -211,10 +211,27 @@ def _sem_acento(t: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", t) if unicodedata.category(c) != "Mn").lower()
 
 
+AVALIACOES = ("todos", "avaliadas", "sem", "correta", "parcial", "incorreta")
+
+
+def _passa_avaliacao(f: dict, avaliacao: str) -> bool:
+    """`avaliacao` vem de avaliacao_figuras.anexar; "avaliadas" e "sem" olham só
+    as avaliações da descrição de hoje, e os vereditos, o veredito da equipe."""
+    if not avaliacao or avaliacao == "todos":
+        return True
+    av = f.get("avaliacao") or {}
+    if avaliacao == "avaliadas":
+        return bool(av.get("n"))
+    if avaliacao == "sem":
+        return not av.get("n")
+    return av.get("veredito") == avaliacao
+
+
 def filtrar(figs: list[dict], q: str = "", subtipo_id: str = "", tipo: str = "",
-            subtipos: list[str] | None = None) -> list[dict]:
+            subtipos: list[str] | None = None, avaliacao: str = "todos") -> list[dict]:
     """`subtipos` é a seleção múltipla da tela: passa a figura de qualquer um
-    deles. Vazio, junto com `subtipo_id` vazio ou "todos", é todos os tipos."""
+    deles. Vazio, junto com `subtipo_id` vazio ou "todos", é todos os tipos.
+    `avaliacao` só filtra figura que passou por avaliacao_figuras.anexar."""
     termos = [t for t in _sem_acento(q or "").split() if t]
     quer = {s for s in (subtipos or []) if s and s != "todos"}
     if subtipo_id and subtipo_id != "todos":
@@ -224,6 +241,8 @@ def filtrar(figs: list[dict], q: str = "", subtipo_id: str = "", tipo: str = "",
         if quer and f["subtipo"] not in quer:
             continue
         if tipo and tipo != "todos" and f["tipo"] != tipo:
+            continue
+        if not _passa_avaliacao(f, avaliacao):
             continue
         if termos:
             alvo = _sem_acento(" ".join(str(f.get(k) or "") for k in
@@ -245,7 +264,9 @@ def contagem(figs: list[dict]) -> list[dict]:
 
 COLUNAS = ["imagem", "pdf_id", "pdf_arquivo", "titulo", "autores", "ano", "doi", "periodico",
            "categoria", "pagina", "bloco", "tipo", "subtipo", "subtipo_rotulo", "legenda",
-           "descricao", "bbox", "confianca_yolo", "texto_editado", "url_documento"]
+           "descricao", "bbox", "confianca_yolo", "texto_editado", "url_documento",
+           "avaliacao_n", "avaliacao_veredito", "avaliacao_nota_media", "avaliacao_feedback",
+           "avaliacao_desatualizadas"]
 
 LEIA_ME = """Dataset de figuras do SB100 Squad 2
 ====================================
@@ -283,6 +304,20 @@ bbox            posição na página, frações de 0 a 1: x0, y0, x1, y1
 confianca_yolo  confiança do DocLayout-YOLO na região da figura
 texto_editado   sim quando o texto foi corrigido à mão na tela Analisar
 url_documento   o nome do documento na API da curadoria
+
+Avaliação da descrição (aba Análise de figuras, feita pela equipe)
+-----------------------------------------------------------------
+avaliacao_n              quantas pessoas avaliaram a descrição desta linha
+avaliacao_veredito       correta, parcial ou incorreta: o veredito mais dado
+                         (no empate, o mais severo); vazio se ninguém avaliou
+avaliacao_nota_media     média da nota de qualidade, de 1 (muito ruim) a 5 (ótima)
+avaliacao_feedback       os comentários dessas avaliações, separados por " | "
+avaliacao_desatualizadas avaliações feitas sobre uma descrição anterior (o texto
+                         mudou numa extração nova ou na tela Analisar); ficam fora
+                         do veredito e da nota
+No figuras.jsonl, "avaliacoes" traz cada avaliação: veredito, nota, feedback, data
+e se foi sobre a descrição atual. O nome de quem avaliou só sai no dataset
+gerado por um admin.
 """
 
 _TAREFAS: dict[str, dict] = {}
@@ -384,6 +419,8 @@ def _montar(figs, filtros, quem, baixar_imagem, caminho: Path, t: dict) -> None:
                     bbox = json.loads(bbox)
                 except Exception:
                     pass
+            av = f.get("avaliacao") or {}
+            vale = [i for i in av.get("itens") or [] if i.get("sobre_descricao_atual")]
             linhas.append({
                 "imagem": nome_img, "pdf_id": f["pdf_id"], "pdf_arquivo": f["arquivo"],
                 "titulo": f["titulo"], "autores": f["autores"], "ano": f.get("ano") or "",
@@ -393,10 +430,19 @@ def _montar(figs, filtros, quem, baixar_imagem, caminho: Path, t: dict) -> None:
                 "legenda": f["legenda"], "descricao": f["descricao"],
                 "bbox": bbox if isinstance(bbox, list) else (bbox or ""),
                 "confianca_yolo": f.get("conf") or "", "texto_editado": "sim" if f["editado"] else "nao",
-                "url_documento": f.get("document_url") or ""})
+                "url_documento": f.get("document_url") or "",
+                "avaliacao_n": av.get("n") or 0, "avaliacao_veredito": av.get("veredito") or "",
+                "avaliacao_nota_media": av.get("nota_media") if av.get("nota_media") is not None else "",
+                "avaliacao_feedback": " | ".join(
+                    (f"{i['avaliador']}: " if i.get("avaliador") else "") + i["feedback"].strip()
+                    for i in vale if (i.get("feedback") or "").strip()),
+                "avaliacao_desatualizadas": av.get("desatualizadas") or 0,
+                "avaliacoes": av.get("itens") or []})
         t["estado"] = "montando o zip"
         buf = io.StringIO()
-        w = csv.DictWriter(buf, fieldnames=COLUNAS, delimiter=";", quoting=csv.QUOTE_MINIMAL)
+        # "avaliacoes" (a lista) só vai no jsonl
+        w = csv.DictWriter(buf, fieldnames=COLUNAS, delimiter=";", quoting=csv.QUOTE_MINIMAL,
+                           extrasaction="ignore")
         w.writeheader()
         for l in linhas:
             w.writerow({**l, "bbox": ", ".join(str(v) for v in l["bbox"]) if isinstance(l["bbox"], list)
