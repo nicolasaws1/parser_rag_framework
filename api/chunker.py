@@ -29,6 +29,11 @@ metadado da coleção e viaja no pacote). Tabela e figura são iguais em todas:
                cosseno entre vizinhas, corte no percentil 95) com o Qwen3 denso;
                segmento maior que N é subdividido pelo recursive
 
+Pai e filho (opcional, também escolhido na criação da coleção): o texto corrido é
+primeiro dividido em pais, as seções do artigo, e a estratégia corta os filhos
+dentro de cada pai. Só os filhos viram pontos no Qdrant; cada um leva o `pai_id`
+do seu pai, que fica no Redis (api/redis_rag.py). Ver `gerar_pais`.
+
 As quatro do LangChain são as mesmas definições do estudo de chunking do TG
 (Vetorizacao Qdrant/chunking_tg.py), adaptadas aos blocos do SB100.
 
@@ -45,7 +50,9 @@ extração (ou do `blocos.json` do pacote de vetorização, que é o mesmo):
 """
 from __future__ import annotations
 
+import hashlib
 import html
+import json
 import re
 import uuid
 from html.parser import HTMLParser
@@ -66,6 +73,17 @@ SOBREPOSICAO = 205                      # 20% de 1024
 # as coleções criadas antes da escolha existir
 TAMANHOS = (512, 1024, 2048)
 SOBREPOSICOES_PCT = (0, 10, 15, 20, 25)
+
+# pai e filho. Mudar qualquer número daqui, ou a regra de divisão, pede VERSAO_PAIS
+# nova: ela entra no id dos pais e dos pontos.
+PAIS = ("secao",)
+VERSAO_PAIS = "secao-1"
+PAI_MIN = 400                        # seção menor que isso se junta à vizinha
+PAI_MAX = 4000                       # maior que isso é dividida entre parágrafos (a última
+                                     # parte pode passar até PAI_MIN, para não sobrar toco)
+# rótulos de layout (extractor/rotulos.py, que não vai para a imagem do site)
+_ROTULOS_TITULO = ("titulo", "titulo_documento")
+_ROTULOS_MARGEM = ("cabecalho", "rodape", "margem")
 
 
 def sobreposicao_de(tamanho: int, pct: int) -> int:
@@ -172,11 +190,22 @@ def normalizar_estrategia(estrategia: str | None) -> str:
     return e
 
 
-def versao(estrategia: str | None) -> str:
+def normalizar_pais(pais: str | None) -> str | None:
+    """None (sem pai e filho) ou o tipo de pai. Só "secao" existe."""
+    p = (pais or "").strip().lower()
+    if not p:
+        return None
+    if p not in PAIS:
+        raise ValueError(f"tipo de pai desconhecido: {pais} (use {', '.join(PAIS)})")
+    return p
+
+
+def versao(estrategia: str | None, pais: str | None = None) -> str:
     """Versão do fatiamento, que entra no id dos pontos. A `blocos` mantém a de
     sempre: as coleções antigas, regravadas, substituem os mesmos pontos."""
     e = normalizar_estrategia(estrategia)
-    return VERSAO if e == ESTRATEGIA_ANTIGA else f"{VERSAO_LANGCHAIN}-{e}"
+    v = VERSAO if e == ESTRATEGIA_ANTIGA else f"{VERSAO_LANGCHAIN}-{e}"
+    return f"{v}+pai-{VERSAO_PAIS}" if normalizar_pais(pais) else v
 
 
 # títulos de seção comuns nos artigos do acervo (pt, en, es), sem acento
@@ -310,23 +339,19 @@ def _semantic(texto: str, tamanho: int, sobreposicao: int, embed_fn) -> list[tup
     return fora
 
 
-def gerar_chunks(paginas: list[dict], tamanho: int = TAMANHO,
-                 sobreposicao: int = SOBREPOSICAO, estrategia: str | None = None,
-                 embed_fn=None, recusados: list | None = None) -> list[dict]:
-    """Trechos na ordem de leitura. Cada um:
+def _titulo_no_modo_pais(b: dict, txt: str) -> bool:
+    """O rótulo de layout decide; sem rótulo (extração antiga, bloco fora de
+    qualquer região), vale a forma do bloco. "Tabela 2" solta não abre seção."""
+    if _RE_ROTULO.match(re.sub(r"[*_#]+", "", txt).strip()):
+        return False
+    r = b.get("rotulo")
+    return r in _ROTULOS_TITULO if r else eh_titulo(txt)
 
-        {"indice", "tipo": texto|tabela|figura, "texto", "pagina",
-         "paginas", "blocos", e para tabela/figura os campos de origem}
 
-    `estrategia` muda só o texto corrido (ver o topo do arquivo). `embed_fn`
-    (lista de textos -> matriz de vetores) só é usada pela `semantic`.
-
-    Gráfico fora dos formatos aceitos (api/graficos.py) não vira trecho. Se
-    `recusados` for uma lista, recebe o erro de cada um, com o código.
-    """
-    if sobreposicao >= tamanho:
-        raise ValueError("a sobreposição precisa ser menor que o tamanho")
-    estrategia = normalizar_estrategia(estrategia)
+def _ler(paginas: list[dict], estrategia: str, pais: str | None = None,
+         recusados: list | None = None):
+    """Blocos -> (texto corrido, mapa, tabelas e figuras, títulos). É a leitura
+    única: quem fatia e quem monta os pais precisam ver exatamente o mesmo texto."""
     # a antiga junta os blocos com uma quebra de linha, como sempre fez; as do
     # LangChain com linha em branco, para o recursive preferir cortar entre blocos
     sep = "\n" if estrategia == ESTRATEGIA_ANTIGA else "\n\n"
@@ -339,7 +364,7 @@ def gerar_chunks(paginas: list[dict], tamanho: int = TAMANHO,
     # cabeçalho corrido (nome da revista, autores) se repete em várias páginas e
     # tem cara de título: o que aparece em 3 páginas ou mais não abre seção
     repetidos: set[str] = set()
-    if estrategia == "struct":
+    if estrategia == "struct" or pais:
         vistos: dict[str, set] = {}
         for pg in paginas:
             for b in pg.get("blocos") or []:
@@ -381,24 +406,209 @@ def gerar_chunks(paginas: list[dict], tamanho: int = TAMANHO,
             txt = _limpo(md)
             if not txt:
                 continue
+            # no modo pai e filho o nome da revista e o número da página não
+            # entram no meio da seção; fora dele o texto é o de sempre
+            if pais and b.get("rotulo") in _ROTULOS_MARGEM:
+                continue
             ini = pos
-            if estrategia == "struct" and txt.lower() not in repetidos and eh_titulo(txt):
+            titulo = (_titulo_no_modo_pais(b, txt) if pais
+                      else estrategia == "struct" and eh_titulo(txt))
+            if titulo and txt.lower() not in repetidos:
                 titulos.append((ini, re.sub(r"[*_#]+", "", txt).strip()))
             fluxo.append(txt)
             pos += len(txt) + len(sep)               # + o separador que junta os blocos
             mapa.append((ini, ini + len(txt), n, b.get("id")))
 
-    texto = sep.join(fluxo)
+    return sep.join(fluxo), mapa, inteiros, titulos
+
+
+def _fatiar(texto: str, tamanho: int, sobreposicao: int, estrategia: str,
+            titulos: list[int], embed_fn) -> list[tuple[int, int]]:
     if estrategia == ESTRATEGIA_ANTIGA:
-        intervalos = _janelas(texto, tamanho, sobreposicao)
-    elif estrategia == "fixed":
-        intervalos = _fixed(texto, tamanho, sobreposicao)
-    elif estrategia == "recursive":
-        intervalos = _intervalos(_recursive(tamanho, sobreposicao), texto) if texto.strip() else []
-    elif estrategia == "struct":
-        intervalos = _struct(texto, tamanho, sobreposicao, [p for p, _ in titulos])
+        return _janelas(texto, tamanho, sobreposicao)
+    if estrategia == "fixed":
+        return _fixed(texto, tamanho, sobreposicao)
+    if estrategia == "recursive":
+        return _intervalos(_recursive(tamanho, sobreposicao), texto) if texto.strip() else []
+    if estrategia == "struct":
+        return _struct(texto, tamanho, sobreposicao, titulos)
+    return _semantic(texto, tamanho, sobreposicao, embed_fn)
+
+
+# ─────────────────────────────── pais ───────────────────────────────────────
+
+def _partir(texto: str, blocos: list[tuple[int, int]], abre: set[int]) -> list[tuple[int, int]]:
+    """Seção maior que PAI_MAX em partes parecidas, cortando entre blocos. Só um
+    bloco que sozinho passa do limite (lista de referências) é cortado por dentro."""
+    pedacos: list[tuple[int, int]] = []
+    for a, b in blocos:
+        if b - a <= PAI_MAX:
+            pedacos.append((a, b))
+        else:
+            pedacos += [(a + i, a + f) for i, f in _janelas(texto[a:b], PAI_MAX, 0)]
+    total = blocos[-1][1] - blocos[0][0]
+    alvo = total / -(-total // PAI_MAX)
+    partes: list[list[tuple[int, int]]] = [[]]
+    for a, b in pedacos:
+        atual = partes[-1]
+        if atual and (b - atual[0][0] > PAI_MAX or a - atual[0][0] >= alvo):
+            # título nunca fica sozinho no fim de uma parte, longe do texto dele
+            leva = [atual.pop()] if len(atual) > 1 and atual[-1][0] in abre else []
+            partes.append(leva)
+        partes[-1].append((a, b))
+    faixas = [(x[0][0], x[-1][1]) for x in partes]
+    fora: list[tuple[int, int]] = []
+    for a, b in faixas:
+        # toco no fim, ou no começo ("REFERENCES" antes de um bloco enorme)
+        toco = fora and (b - a < PAI_MIN or fora[-1][1] - fora[-1][0] < PAI_MIN)
+        if toco and b - fora[-1][0] <= PAI_MAX + PAI_MIN:
+            fora[-1] = (fora[-1][0], b)
+        else:
+            fora.append((a, b))
+    return fora
+
+
+def _faixas_pais(texto: str, mapa: list, titulos: list[tuple[int, str]]) -> list[tuple[int, int]]:
+    """Intervalos dos pais: cobrem o texto inteiro, em ordem, sem sobreposição."""
+    if not mapa:
+        return []
+    inicios = [m[0] for m in mapa]
+    # cada bloco vai até o começo do próximo: o separador fica com o anterior
+    blocos = list(zip(inicios, inicios[1:] + [len(texto)]))
+    abre = {p for p, _ in titulos}
+    secoes: list[list[tuple[int, int]]] = []
+    for a, b in blocos:
+        if a in abre or not secoes:
+            secoes.append([])
+        secoes[-1].append((a, b))
+
+    tam = lambda s: s[-1][1] - s[0][0]                                  # noqa: E731
+    juntas: list[list[tuple[int, int]]] = []
+    espera: list[tuple[int, int]] = []          # o que ainda vai se juntar à próxima
+    for s in secoes:
+        s = espera + s
+        espera = []
+        if tam(s) >= PAI_MIN:
+            juntas.append(s)
+        elif (all(a in abre for a, _ in s) or not juntas
+              or tam(juntas[-1]) + tam(s) > PAI_MAX):
+            espera = s                # só título ("2 Material e Métodos" antes do 2.1), ou
+                                      # a de trás está cheia: vai para a próxima seção
+        else:
+            juntas[-1] = juntas[-1] + s     # conclusão de três linhas: fica com a de trás
+    if espera:
+        if juntas:
+            juntas[-1] = juntas[-1] + espera
+        else:
+            juntas.append(espera)
+    fora: list[tuple[int, int]] = []
+    for s in juntas:
+        fora += [(s[0][0], s[-1][1])] if tam(s) <= PAI_MAX else _partir(texto, s, abre)
+    return fora
+
+
+def _cobertura(mapa: list, ini: int, fim: int) -> tuple[dict[int, int], list]:
+    """Páginas (com quantos caracteres de cada) e blocos de um intervalo."""
+    por_pag: dict[int, int] = {}
+    blocos = []
+    for i, f, p, bid in mapa:
+        if i < fim and f > ini:
+            por_pag[p] = por_pag.get(p, 0) + min(f, fim) - max(i, ini)
+            blocos.append(bid)
+    return por_pag, blocos
+
+
+def _pai_da_posicao(faixas: list[tuple[int, int]], pos: int) -> int | None:
+    """O pai onde a posição cai. Tabela depois do último parágrafo de uma seção
+    tem a posição em que a seguinte começa, mas pertence à que estava aberta."""
+    if not faixas:
+        return None
+    for k, (_, b) in enumerate(faixas):
+        if pos <= b:
+            return k
+    return len(faixas) - 1
+
+
+def gerar_pais(paginas: list[dict], estrategia: str = "recursive",
+               pais: str = "secao") -> list[dict]:
+    """Os pais de um documento, na ordem de leitura. Não usa LangChain: quem
+    chama é o site, ao montar o pacote, antes de existir qualquer filho.
+
+        {"indice", "secao", "titulos", "texto", "paginas", "blocos",
+         "tabelas": [{bloco, pagina, texto, html}],
+         "figuras": [{bloco, pagina, tipo, legenda, texto, imagem}]}
+
+    Pai é a seção do artigo: começa num título e vai até o próximo. Menor que
+    PAI_MIN se junta à vizinha, maior que PAI_MAX é dividida entre parágrafos.
+    Cabeçalho, rodapé e número de página ficam fora. `texto` é o texto corrido;
+    tabelas e figuras da seção vão em listas próprias, e `imagem` é o caminho do
+    recorte no bucket, o mesmo que abre a imagem no Redis."""
+    pais = normalizar_pais(pais)
+    estrategia = normalizar_estrategia(estrategia)
+    if not pais or estrategia == ESTRATEGIA_ANTIGA:
+        raise ValueError("pai e filho só existe nas estratégias do LangChain")
+    texto, mapa, inteiros, titulos = _ler(paginas, estrategia, pais)
+    faixas = _faixas_pais(texto, mapa, titulos)
+    fora = []
+    for k, (a, b) in enumerate(faixas):
+        por_pag, blocos = _cobertura(mapa, a, b)
+        dentro = [s for p, s in titulos if a <= p < b]
+        antes = [s for p, s in titulos if p <= a]
+        fora.append({"indice": k, "secao": (antes or dentro or [""])[-1 if antes else 0][:200],
+                     "titulos": [s[:200] for s in dentro], "texto": texto[a:b].strip(),
+                     "paginas": sorted(por_pag), "blocos": blocos, "tabelas": [], "figuras": []})
+    for c in inteiros:
+        if c.get("_recusado"):
+            continue
+        k = _pai_da_posicao(faixas, c["_pos"])
+        if k is None:               # documento só de figura: não há seção
+            continue
+        if c["tipo"] == "tabela":
+            fora[k]["tabelas"].append({"bloco": c["blocos"][0], "pagina": c["pagina"],
+                                       "texto": c["texto"], "html": c.get("tabela_html")})
+        else:
+            fora[k]["figuras"].append({"bloco": c["blocos"][0], "pagina": c["pagina"],
+                                       "tipo": c["tipo_figura"], "legenda": c.get("legenda"),
+                                       "texto": c["texto"], "imagem": c.get("figura")})
+    return fora
+
+
+def gerar_chunks(paginas: list[dict], tamanho: int = TAMANHO,
+                 sobreposicao: int = SOBREPOSICAO, estrategia: str | None = None,
+                 embed_fn=None, recusados: list | None = None,
+                 pais: str | None = None) -> list[dict]:
+    """Trechos na ordem de leitura. Cada um:
+
+        {"indice", "tipo": texto|tabela|figura, "texto", "pagina",
+         "paginas", "blocos", e para tabela/figura os campos de origem}
+
+    `estrategia` muda só o texto corrido (ver o topo do arquivo). `embed_fn`
+    (lista de textos -> matriz de vetores) só é usada pela `semantic`.
+
+    Gráfico fora dos formatos aceitos (api/graficos.py) não vira trecho. Se
+    `recusados` for uma lista, recebe o erro de cada um, com o código.
+
+    Com `pais`, a estratégia roda dentro de cada pai, então nenhum trecho
+    atravessa dois, e todo trecho leva `pai`: o índice em `gerar_pais`.
+    """
+    if sobreposicao >= tamanho:
+        raise ValueError("a sobreposição precisa ser menor que o tamanho")
+    estrategia = normalizar_estrategia(estrategia)
+    pais = normalizar_pais(pais)
+    if pais and estrategia == ESTRATEGIA_ANTIGA:
+        raise ValueError("pai e filho só existe nas estratégias do LangChain")
+    texto, mapa, inteiros, titulos = _ler(paginas, estrategia, pais, recusados)
+
+    faixas = _faixas_pais(texto, mapa, titulos) if pais else []
+    if pais:
+        intervalos = []
+        for a, b in faixas:
+            dentro = [p - a for p, _ in titulos if a <= p < b]
+            intervalos += [(a + i, a + f) for i, f in
+                           _fatiar(texto[a:b], tamanho, sobreposicao, estrategia, dentro, embed_fn)]
     else:
-        intervalos = _semantic(texto, tamanho, sobreposicao, embed_fn)
+        intervalos = _fatiar(texto, tamanho, sobreposicao, estrategia,
+                             [p for p, _ in titulos], embed_fn)
 
     trechos: list[dict] = []
     for ini, fim in intervalos:
@@ -421,6 +631,12 @@ def gerar_chunks(paginas: list[dict], tamanho: int = TAMANHO,
                 t["secao"] = secao[-1]
         trechos.append(t)
 
+    if pais:
+        for c in trechos:          # o intervalo do filho começa dentro do pai dele
+            c["pai"] = next(k for k, (a, b) in enumerate(faixas) if a <= c["_pos"] < b)
+        for c in inteiros:
+            c["pai"] = _pai_da_posicao(faixas, c["_pos"])
+
     # tabelas e figuras entram onde aparecem no documento
     todos = sorted(trechos + inteiros, key=lambda c: (c["_pos"], c["tipo"] != "texto"))
     for i, c in enumerate(todos):
@@ -433,15 +649,30 @@ def gerar_chunks(paginas: list[dict], tamanho: int = TAMANHO,
 
 # ───────────────────────────── payload ──────────────────────────────────────
 
-def id_do_ponto(colecao: str, pdf_id: str, indice: int, estrategia: str | None = None) -> str:
+def id_do_ponto(colecao: str, pdf_id: str, indice: int, estrategia: str | None = None,
+                pais: str | None = None) -> str:
     """Determinístico: o mesmo trecho do mesmo documento na mesma coleção tem
     sempre o mesmo id, então regravar substitui em vez de duplicar."""
-    return str(uuid.uuid5(_NS, f"{colecao}|{pdf_id}|{indice}|{versao(estrategia)}"))
+    return str(uuid.uuid5(_NS, f"{colecao}|{pdf_id}|{indice}|{versao(estrategia, pais)}"))
+
+
+_CONTEUDO_PAI = ("indice", "secao", "titulos", "texto", "paginas", "blocos", "tabelas", "figuras")
+
+
+def id_do_pai(colecao: str, pdf_id: str, pai: dict, estrategia: str | None) -> str:
+    """Sai do CONTEÚDO do pai, não da posição. Corrigir o texto e montar outro
+    pacote cria pais novos em vez de trocar os que os filhos já gravados usam:
+    um filho nunca aponta para um texto diferente daquele de onde foi cortado."""
+    conteudo = json.dumps({k: pai.get(k) for k in _CONTEUDO_PAI}, ensure_ascii=False,
+                          sort_keys=True, separators=(",", ":"))
+    resumo = hashlib.sha256(conteudo.encode("utf-8", "replace")).hexdigest()
+    return str(uuid.uuid5(_NS, f"pai|{colecao}|{pdf_id}|{resumo}|{versao(estrategia, 'secao')}"))
 
 
 def montar_payload(chunk: dict, doc: dict, colecao: str, modelos: dict,
                    ingestao: str, tamanho: int = TAMANHO,
-                   sobreposicao: int = SOBREPOSICAO, estrategia: str | None = None) -> dict:
+                   sobreposicao: int = SOBREPOSICAO, estrategia: str | None = None,
+                   pais: str | None = None) -> dict:
     estrategia = normalizar_estrategia(estrategia)
     """Payload compatível com o que os scripts antigos gravavam no Qdrant
     (content, file, pagina_pdf, titulo, autores...), para quem consulta as
@@ -486,13 +717,16 @@ def montar_payload(chunk: dict, doc: dict, colecao: str, modelos: dict,
         "blocos": chunk.get("blocos") or [],
         "origem_texto": doc.get("origem_texto") or "extracao",
         "extraido_em": doc.get("extraido_em") or "",
-        "versao_chunker": versao(estrategia),
+        "versao_chunker": versao(estrategia, pais),
         "estrategia_chunk": estrategia,
         "modelo_denso": modelos.get("denso"),
         "modelo_esparso": modelos.get("esparso"),
     }
     if chunk.get("secao"):
         p["secao"] = chunk["secao"]
+    if pais:
+        p["pai_id"] = chunk.get("pai_id")        # chave do pai no Redis
+        p["pai_indice"] = chunk.get("pai")       # posição dele no documento
     if chunk["tipo"] == "tabela" and chunk.get("tabela_html"):
         p["tabela_html"] = chunk["tabela_html"]
     if chunk["tipo"] == "figura":

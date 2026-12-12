@@ -106,6 +106,20 @@
   .vet-lapis{border:none;background:none;color:var(--cinza);cursor:pointer;padding:2px 4px;margin-left:4px;vertical-align:-2px;border-radius:5px;}
   .vet-lapis:hover{color:var(--verde);background:var(--verde-claro);}
   .vet-desc-meta{color:var(--cinza);font-size:11.5px;margin-top:4px;}
+  .rag-st{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;margin-bottom:12px;}
+  .rag-ponto{width:9px;height:9px;border-radius:50%;background:#b9b9b9;flex:none;}
+  .rag-ponto.ok{background:#1f9d4d;} .rag-ponto.fora{background:#b42318;}
+  .rag-rotas{width:100%;border-collapse:collapse;font-size:12.5px;}
+  .rag-rotas th{text-align:left;font-size:11px;color:var(--cinza);font-weight:700;padding:6px 8px;border-bottom:1px solid var(--borda);}
+  .rag-rotas td{padding:8px;border-bottom:1px solid var(--borda);vertical-align:top;line-height:1.5;}
+  .rag-rotas code,.rag-chave code{font-size:12px;overflow-wrap:anywhere;}
+  .rag-msg{background:var(--cinza-bg);border:1px solid var(--borda);border-radius:10px;padding:12px 14px;font-family:ui-monospace,Consolas,monospace;
+    font-size:11.5px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;margin:8px 0 0;}
+  .rag-chave{margin-top:10px;padding:12px 14px;border:1px solid #bfe3ca;background:var(--verde-claro);border-radius:10px;font-size:12.5px;line-height:1.6;}
+  .rag-sub{font-size:13px;font-weight:700;margin:18px 0 4px;}
+  .rag-teste{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;font-size:12.5px;line-height:1.6;margin-top:10px;}
+  .rag-teste img{max-width:180px;max-height:180px;border:1px solid var(--borda);border-radius:8px;background:#fff;}
+  .rag-teste div{flex:1;min-width:220px;}
   .vet-txtarea{width:100%;min-height:70px;padding:8px 10px;border:1px solid var(--borda);border-radius:8px;font-family:inherit;font-size:13px;line-height:1.5;resize:vertical;background:#fff;}
   .up-prog{margin-top:16px;padding:14px 16px;border:1px solid var(--borda);border-radius:10px;background:var(--cinza-bg);font-size:12.5px;}
   .up-prog-tit{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;color:#1a1a1a;}
@@ -961,7 +975,15 @@
           <span id="vet-fatia-dica" style="font-size:11.5px;color:var(--cinza)">1024 caracteres, 205 de sobreposição; tabela e figura sempre inteiras</span>
         </div>
         <div id="vet-estrategia-dica" style="font-size:12px;margin-top:4px"></div>
-        <div style="font-size:11.5px;color:var(--cinza);margin-top:4px">A data, quem criou, os modelos, o tamanho dos trechos e a estratégia de chunking ficam registrados sozinhos junto com a descrição, na própria coleção do Qdrant. A estratégia não muda depois: todo pacote desta coleção sai fatiado com ela.</div>
+        <div class="vet-barra" style="margin-top:10px">
+          <label for="vet-nova-pais" style="font-size:12.5px;font-weight:700">Pai e filho</label>
+          <select id="vet-nova-pais" onchange="vetPaisDica()">
+            <option value="" selected>não usar</option>
+            <option value="secao">pai = seção do artigo</option>
+          </select>
+        </div>
+        <div id="vet-pais-dica" style="font-size:12px;margin-top:4px"></div>
+        <div style="font-size:11.5px;color:var(--cinza);margin-top:4px">A data, quem criou, os modelos, o tamanho dos trechos e a estratégia de chunking ficam registrados sozinhos junto com a descrição, na própria coleção do Qdrant. A estratégia e o pai e filho não mudam depois: todo pacote desta coleção sai fatiado assim.</div>
         <div class="up-acoes" style="margin-top:8px">
           <button class="up-btn" onclick="vetCriarColecao()">Criar coleção</button>
           <button class="up-btn sec" onclick="vetNovaAbrir(false)">Cancelar</button>
@@ -1034,6 +1056,37 @@
         </div>
       </div>
       <div id="vet-resultado"></div>
+    </div>
+
+    <div class="up-card" id="rag-card">
+      <h3>4. API de recuperação</h3>
+      <div class="up-sub">Para enviar a quem vai fazer a recuperação. A busca continua no Qdrant e devolve trechos; esta API
+        devolve, a partir do trecho, a seção inteira do artigo e a imagem da figura, do gráfico ou da página. Só leitura.</div>
+      <div class="rag-st" id="rag-st"><span class="rag-ponto"></span>Consultando o Redis…</div>
+      <div style="overflow-x:auto"><table class="rag-rotas"><thead><tr><th>O que devolve</th><th>Endereço</th><th>De onde vem o valor</th></tr></thead>
+        <tbody id="rag-rotas"></tbody></table></div>
+      <div class="up-acoes" style="margin-top:12px">
+        <button class="up-btn sec" id="rag-btn-teste" onclick="ragTestar()">Testar agora</button>
+      </div>
+      <div id="rag-teste"></div>
+
+      <div id="rag-chaves" style="display:none">
+        <div class="rag-sub">Chave de acesso</div>
+        <div style="font-size:12.5px;color:var(--cinza);line-height:1.6;margin-bottom:8px">Uma para cada pessoa ou sistema. Ela aparece
+          inteira só uma vez, e pode ser revogada sem afetar as outras.</div>
+        <div class="vet-barra">
+          <input id="rag-nome" maxlength="80" placeholder="para quem é? ex.: equipe de recuperação" style="width:300px;max-width:100%"
+            onkeydown="if(event.key==='Enter') ragGerar()">
+          <button class="up-btn" id="rag-btn-gerar" onclick="ragGerar()">Gerar chave</button>
+        </div>
+        <div id="rag-nova"></div>
+        <div id="rag-lista"></div>
+      </div>
+
+      <div class="rag-sub">Mensagem pronta para enviar</div>
+      <div style="font-size:12.5px;color:var(--cinza);line-height:1.6" id="rag-msg-dica"></div>
+      <pre class="rag-msg" id="rag-msg"></pre>
+      <div class="up-acoes" style="margin-top:10px"><button class="up-btn" id="rag-btn-copiar" onclick="ragCopiarMsg()">Copiar mensagem</button></div>
     </div>
   </div>
   <div class="home" id="view-fig" style="display:none">
@@ -2080,6 +2133,148 @@ function irVetorizacao(pre){ if(_soAvaliacao()) return;
   if(pre && pre.length){ VET_PRE=pre; VET_FILTRO="todos"; }
   vetCarregarColecoes();
   vetCapacidade();
+  ragAbrir();
+}
+/* ── API de recuperação ──
+   Mostra as rotas /api/rag/* (api/redis_rag.py) do jeito que se manda para outra
+   pessoa. A chave nova fica só nesta tela, até sair dela. */
+var RAG_SITE="https://sb100extracao.optin.com.br", RAG_EX={}, RAG_CHAVE="";
+/* por IP (ZeroTier) ou localhost o endereço não serve para quem está fora */
+function _ragBase(){ return (/^(localhost|[\d.]+|\[.*\])$/.test(location.hostname)?RAG_SITE:location.origin)+"/api/rag"; }
+function ragAbrir(){
+  RAG_CHAVE=""; RAG_EX={};
+  el("rag-nova").innerHTML=""; el("rag-teste").innerHTML=""; el("rag-nome").value="";
+  el("rag-chaves").style.display=(CARGO==="admin")?"block":"none";
+  ragRotas(); ragMensagem(); ragSituacao();
+  if(CARGO==="admin") ragListar();
+}
+function ragRotas(){
+  var b=_ragBase();
+  var ls=[["Seções inteiras, com tabelas e figuras, até 200 de uma vez","POST",b+"/pais",'<code>pai_id</code> do trecho, em <code>{"ids": [...]}</code>'],
+          ["Uma seção só","GET",b+"/pai/{pai_id}","<code>pai_id</code> do trecho"],
+          ["Imagem de uma figura ou gráfico","GET",b+"/imagem/{figura}","<code>figura</code> do trecho"],
+          ["Imagem da página inteira","GET",b+"/pagina/{pdf_id}/{pagina_pdf}","<code>pdf_id</code> e <code>pagina_pdf</code> do trecho"]];
+  el("rag-rotas").innerHTML=ls.map(function(l){
+    return "<tr><td>"+l[0]+"</td><td><b>"+l[1]+"</b> <code>"+esc(l[2])+"</code></td><td>"+l[3]+"</td></tr>"; }).join("");
+}
+async function ragSituacao(){
+  var d=el("rag-st"), n=function(x){ return (x||0).toLocaleString("pt-BR"); };
+  try{
+    var r=await apiFetch(API+"/rag/situacao"), j=await r.json();
+    if(!r.ok) throw new Error(j.detail||("HTTP "+r.status));
+    RAG_EX=j.exemplo||{};
+    d.innerHTML='<span class="rag-ponto ok"></span><b>Redis no ar</b><span style="color:var(--cinza)">'+n(j.pais)+' seções, '+n(j.imagens)+
+      ' imagens, '+n(Math.round(j.memoria_mb))+' de '+n(Math.round(j.memoria_maxima_mb))+' MB'+
+      (j.pais?'':'. As seções aparecem quando sair o primeiro pacote de uma coleção com pai e filho')+'</span>';
+  }catch(e){
+    d.innerHTML='<span class="rag-ponto fora"></span><b>Redis fora do ar</b><span style="color:var(--cinza)">'+esc(e.message)+'</span>';
+  }
+  el("rag-btn-teste").disabled=!(RAG_EX.pai_id||RAG_EX.imagem);
+  el("rag-btn-teste").title=el("rag-btn-teste").disabled?"Ainda não há seção nem imagem no Redis":"";
+  ragMensagem();
+}
+function ragTexto(){
+  var b=_ragBase(), ch=RAG_CHAVE||"COLE_A_CHAVE_AQUI";
+  var t=["API de recuperação do SB100 (só leitura)","",
+    "Endereço: "+b,
+    "Em todo pedido, mande o cabeçalho  X-RAG-Token: "+ch,"",
+    "A busca continua no Qdrant. Com o payload de cada trecho encontrado:",
+    "  pai_id               seção inteira do artigo de onde o trecho saiu (coleções com pai e filho)",
+    "  figura               imagem da figura ou do gráfico (trechos com tipo = figura)",
+    "  pdf_id + pagina_pdf  imagem da página inteira","",
+    "Python:","",
+    "import requests",
+    'API = "'+b+'"',
+    'H = {"X-RAG-Token": "'+ch+'"}',"",
+    "# trechos = payloads devolvidos pelo Qdrant",
+    'ids = list({t["pai_id"] for t in trechos if t.get("pai_id")})',
+    'pais = requests.post(f"{API}/pais", headers=H, json={"ids": ids}).json()["pais"]',
+    "",
+    "for t in trechos:",
+    '    secao = pais.get(t.get("pai_id"))   # texto, secao, documento, paginas, tabelas, figuras',
+    "    # as imagens chegam em bytes (JPEG ou PNG)",
+    '    pagina = requests.get(f"{API}/pagina/{t[\'pdf_id\']}/{t[\'pagina_pdf\']}", headers=H).content',
+    '    if t.get("figura"):',
+    '        figura = requests.get(f"{API}/imagem/{t[\'figura\']}", headers=H).content'];
+  if(RAG_EX.pai_id||RAG_EX.imagem){
+    t.push("","Para testar agora, com valores que existem:","");
+    if(RAG_EX.pai_id) t.push('curl -H "X-RAG-Token: '+ch+'" "'+b+"/pai/"+RAG_EX.pai_id+'"');
+    if(RAG_EX.imagem) t.push('curl -H "X-RAG-Token: '+ch+'" -o figura.jpg "'+b+"/imagem/"+encodeURI(RAG_EX.imagem)+'"');
+    if(RAG_EX.pdf_id) t.push('curl -H "X-RAG-Token: '+ch+'" -o pagina.jpg "'+b+"/pagina/"+RAG_EX.pdf_id+"/"+RAG_EX.pagina+'"');
+  }
+  return t.join("\n");
+}
+function ragMensagem(){
+  el("rag-msg").textContent=ragTexto();
+  el("rag-msg-dica").textContent=RAG_CHAVE
+    ? "Já vai com a chave que você acabou de gerar. Mande por um canal privado: quem tiver a chave lê os artigos."
+    : (CARGO==="admin" ? "Gere uma chave acima para ela entrar na mensagem." : "Falta a chave de acesso: peça a um admin do site.");
+}
+async function _ragCopiar(txt, btn){
+  var ok=false, antes=btn.textContent;
+  try{ await navigator.clipboard.writeText(txt); ok=true; }catch(_){}
+  btn.textContent=ok?"Copiado":"Não copiou: selecione o texto";
+  setTimeout(function(){ btn.textContent=antes; },1800);
+}
+function ragCopiarMsg(){ _ragCopiar(ragTexto(), el("rag-btn-copiar")); }
+async function ragGerar(){
+  var nome=(el("rag-nome").value||"").trim(), b=el("rag-btn-gerar");
+  if(nome.length<3){ alert("Escreva para quem é a chave."); el("rag-nome").focus(); return; }
+  b.disabled=true;
+  try{
+    var r=await apiFetch(API+"/rag/chaves",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({nome:nome})});
+    var j=await r.json(); if(!r.ok) throw new Error(j.detail||("HTTP "+r.status));
+    RAG_CHAVE=j.chave; el("rag-nome").value="";
+    el("rag-nova").innerHTML='<div class="rag-chave">Chave de <b>'+esc(j.nome)+'</b>: <code>'+esc(j.chave)+'</code> '+
+      '<button class="up-btn sec" style="margin-left:6px;padding:4px 10px" onclick="_ragCopiar(RAG_CHAVE,this)">Copiar chave</button>'+
+      '<br>Copie agora. Ao sair desta aba ela não aparece mais; se perder, revogue e gere outra.</div>';
+    ragMensagem(); ragListar();
+  }catch(e){ alert("Não gerou: "+e.message); }
+  b.disabled=false;
+}
+async function ragListar(){
+  var d=el("rag-lista");
+  try{
+    var r=await apiFetch(API+"/rag/chaves"), j=await r.json();
+    if(!r.ok) throw new Error(j.detail||("HTTP "+r.status));
+    if(!j.length){ d.innerHTML='<div style="font-size:12.5px;color:var(--cinza);margin-top:8px">Nenhuma chave gerada ainda.</div>'; return; }
+    d.innerHTML='<div style="overflow-x:auto;margin-top:10px"><table class="rag-rotas"><thead><tr><th>Para quem</th><th>Termina em</th><th>Criada</th><th>Último uso</th><th></th></tr></thead><tbody>'+
+      j.map(function(c){ return "<tr><td>"+esc(c.nome)+"</td><td><code>…"+esc(c.final)+"</code></td><td>"+esc(_dataBr(c.criada_em))+" por "+esc(c.criada_por)+
+        "</td><td>"+(c.ultimo_uso?esc(_quando(c.ultimo_uso)):"nunca")+'</td><td><button class="up-btn sec" style="padding:4px 10px" data-id="'+esc(c.id)+'" data-nome="'+esc(c.nome)+
+        '" onclick="ragRevogar(this)">Revogar</button></td></tr>'; }).join("")+"</tbody></table></div>";
+  }catch(e){ d.innerHTML='<div style="font-size:12.5px;color:#b42318;margin-top:8px">'+esc(e.message)+'</div>'; }
+}
+async function ragRevogar(b){
+  if(!confirm("Revogar a chave de "+b.dataset.nome+"?\n\nQuem usa essa chave perde o acesso na hora.")) return;
+  b.disabled=true;
+  try{
+    var r=await apiFetch(API+"/rag/chaves/"+encodeURIComponent(b.dataset.id),{method:"DELETE"});
+    var j=await r.json(); if(!r.ok) throw new Error(j.detail||("HTTP "+r.status));
+    RAG_CHAVE=""; el("rag-nova").innerHTML=""; ragMensagem();
+  }catch(e){ alert("Não revogou: "+e.message); }
+  ragListar();
+}
+/* com o login de quem está na tela: prova que o Redis responde, sem gastar chave */
+async function ragTestar(){
+  var d=el("rag-teste"), b=el("rag-btn-teste"), partes=[], img="";
+  b.disabled=true; d.innerHTML='<div class="rag-teste">Testando…</div>';
+  try{
+    if(RAG_EX.pai_id){
+      var t0=performance.now(), r=await apiFetch(API+"/rag/pai/"+RAG_EX.pai_id), j=await r.json();
+      if(!r.ok) throw new Error(j.detail||("HTTP "+r.status));
+      partes.push("<b>Seção</b> em "+Math.round(performance.now()-t0)+" ms: "+esc(j.secao||"(sem título)")+", de "+esc(j.documento||j.arquivo||"")+
+        '<br><span style="color:var(--cinza)">'+esc((j.texto||"").slice(0,220))+"…</span>");
+    }
+    if(RAG_EX.imagem){
+      var t1=performance.now(), q=await apiFetch(API+"/rag/imagem/"+encodeURI(RAG_EX.imagem));
+      if(!q.ok) throw new Error("imagem: HTTP "+q.status);
+      var x=await q.blob(), ms=Math.round(performance.now()-t1);
+      partes.push("<b>Imagem</b> em "+ms+" ms: "+Math.round(x.size/1024)+" KB, veio do "+esc(q.headers.get("X-Origem")||"?")+"<br><code>"+esc(RAG_EX.imagem)+"</code>");
+      img='<img alt="figura de exemplo" src="'+URL.createObjectURL(x)+'">';
+    }
+    d.innerHTML='<div class="rag-teste">'+img+"<div>"+partes.join("<br><br>")+"</div></div>";
+  }catch(e){ d.innerHTML='<div class="rag-teste" style="color:#b42318">Falhou: '+esc(e.message)+"</div>"; }
+  b.disabled=false;
 }
 async function vetCarregarColecoes(escolher){
   var sel=el("vet-col");
@@ -2114,7 +2309,7 @@ function vetNovaAbrir(abrir){
   if(abrir && CARGO!=="admin") return;
   f.style.display = abrir ? "block" : "none";
   if(b){ b.classList.toggle("aberto", abrir); b.title = abrir ? "Fechar" : "Criar uma coleção nova"; }
-  if(abrir){ vetEstrategiaDica(); vetFatiaDica(); el("vet-nova-nome").focus(); }
+  if(abrir){ vetEstrategiaDica(); vetFatiaDica(); vetPaisDica(); el("vet-nova-nome").focus(); }
 }
 /* estratégias de chunking do texto corrido (api/chunker.py); as mesmas do estudo do TG */
 var VET_ESTRATEGIAS={
@@ -2128,6 +2323,15 @@ function vetEstrategiaDica(){
   var s=el("vet-nova-estrategia"), d=el("vet-estrategia-dica");
   if(s&&d) d.textContent=VET_ESTRATEGIAS[s.value]||"";
 }
+/* pai e filho: os pais ficam no Redis do servidor (api/redis_rag.py) */
+var VET_PAIS={
+  "":"A busca devolve só o trecho encontrado.",
+  secao:"Os trechos são cortados dentro de cada seção e levam o pai_id dela. A busca encontra pelo trecho, que é preciso, e o agente lê a seção inteira (400 a 4.400 caracteres), com as tabelas e figuras dela, direto do Redis."
+};
+function vetPaisDica(){
+  var s=el("vet-nova-pais"), d=el("vet-pais-dica");
+  if(s&&d) d.textContent=VET_PAIS[s.value]||"";
+}
 /* sobreposição em caracteres, com o mesmo arredondamento do servidor (api/chunker.py, sobreposicao_de) */
 function _vetSobre(tam, pct){ return Math.round(tam*pct/100); }
 function vetFatiaDica(){
@@ -2138,15 +2342,17 @@ async function vetCriarColecao(){
   var nome=(el("vet-nova-nome").value||"").trim(), desc=(el("vet-nova-desc").value||"").trim();
   var est=el("vet-nova-estrategia").value;
   var tam=parseInt(el("vet-nova-tamanho").value,10), pct=parseInt(el("vet-nova-sobrep").value,10);
+  var pais=el("vet-nova-pais").value;
   if(!nome) return;
   if(desc.length<10){ alert("Escreva uma descrição para a coleção (pelo menos 10 caracteres)."); el("vet-nova-desc").focus(); return; }
   if(!confirm("Criar a coleção "+nome+" no Qdrant?\n\nChunking "+est+", trechos de "+tam+" caracteres, sobreposição de "+
-              pct+"% ("+_vetSobre(tam,pct)+" caracteres).\n\nIsso não muda depois.")) return;
+              pct+"% ("+_vetSobre(tam,pct)+" caracteres), "+(pais?"com pai e filho (pai = seção do artigo)":"sem pai e filho")+
+              ".\n\nIsso não muda depois.")) return;
   try{
     var r=await apiFetch(API+"/vetorizacao/colecoes",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({nome:nome, descricao:desc, estrategia:est, tamanho:tam, sobreposicao_pct:pct})});
+      body:JSON.stringify({nome:nome, descricao:desc, estrategia:est, tamanho:tam, sobreposicao_pct:pct, pais:pais})});
     var j=await r.json(); if(!r.ok) throw new Error(j.detail||("HTTP "+r.status));
-    el("vet-nova-nome").value=""; el("vet-nova-desc").value=""; VET_SEL.clear(); vetNovaAbrir(false);
+    el("vet-nova-nome").value=""; el("vet-nova-desc").value=""; el("vet-nova-pais").value=""; VET_SEL.clear(); vetNovaAbrir(false);
     try{ localStorage.setItem("sb100_vet_col", j.nome); }catch(_){}
     await vetCarregarColecoes(j.nome);
   }catch(e){ alert("Não criou: "+e.message); }
@@ -2184,6 +2390,7 @@ function vetMostrarDescricao(editando){
     '<div class="vet-desc-linha" style="margin-top:4px"><b>Chunking:</b> '+
     '<span title="'+esc(VET_ESTRATEGIAS[est]||"")+'" style="padding:1px 8px;border-radius:10px;background:var(--borda);font-size:12px">'+
       esc(est==="blocos"?"blocos (padrão anterior)":est)+'</span>'+
+    (i.pais?'<span title="'+esc(VET_PAIS[i.pais]||"")+'" style="padding:1px 8px;border-radius:10px;background:var(--borda);font-size:12px;margin-left:6px">pai e filho: seção</span>':'')+
     '<span style="font-size:12px;color:var(--cinza);margin-left:8px">'+
       esc(String(i.chunk||1024))+' caracteres, sobreposição de '+esc(String(i.sobreposicao!=null?i.sobreposicao:205))+
       (i.sobreposicao_pct!=null?' ('+esc(String(i.sobreposicao_pct))+'%)':'')+'</span></div>';
@@ -3414,7 +3621,9 @@ var EV_ROTULO = {
   documento_editado:  ["alterou documento",     "#1e40af", "#dbeafe"],
   edicao_descartada:  ["descartou alteração",   "#7c2d12", "#ffedd5"],
   pdf_ingerido:       ["PDF adicionado",        "#166534", "#dcfce7"],
-  pdf_removido:       ["PDF removido",          "#991b1b", "#fee2e2"]
+  pdf_removido:       ["PDF removido",          "#991b1b", "#fee2e2"],
+  chave_rag_criada:   ["gerou chave da API",    "#1e40af", "#dbeafe"],
+  chave_rag_revogada: ["revogou chave da API",  "#7c2d12", "#ffedd5"]
 };
 async function anotar(evento, alvo, detalhe){
   try{

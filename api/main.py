@@ -42,6 +42,7 @@ sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE
 # todo endpoint, e um import local esquecido vira 500 em vez de 401 — falha
 # aberta, do lado errado
 from api import auth  # noqa: E402  (precisa do load_dotenv acima)
+from api import redis_rag  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "front"
@@ -53,6 +54,12 @@ app = FastAPI(
     description="API de leitura dos PDFs extraídos (extração + vetorização são do lado GPU).",
     version="0.1.0",
 )
+
+
+@app.exception_handler(redis_rag.RedisFora)
+def _redis_fora(_: Request, e: redis_rag.RedisFora):
+    from fastapi.responses import JSONResponse
+    return JSONResponse({"detail": str(e)}, status_code=503)
 
 
 @app.middleware("http")
@@ -787,6 +794,7 @@ def extracao_upload(pedido: Request, arquivo: UploadFile = File(...),
             shutil.rmtree(tmp, ignore_errors=True)
             _fig.esquecer()          # as figuras novas aparecem já no próximo pedido da aba
         for g in rel["gravados"]:
+            redis_rag.documento_mudou(sb, g["slug"], g.get("pdf_id"))
             registrar("pdf_ingerido", quem["email"], g.get("pdf_id"),
                       {"origem": "upload", "arquivo": arquivo.filename,
                        "paginas": g.get("paginas"), "blocos": g.get("blocos"),
@@ -925,6 +933,7 @@ def extracao_direto_concluir(pedido: Request, ticket: str = Form(...), pdf_id: s
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     _fig.esquecer()
+    redis_rag.documento_mudou(sb, slug, pdf_id)
     registrar("pdf_ingerido", t.get("por"), pdf_id,
               {"origem": "envio direto do notebook", "lote": t.get("lote"),
                "paginas": rel.get("paginas"), "blocos": rel.get("blocos"),
@@ -948,6 +957,7 @@ class NovaColecao(BaseModel):
     estrategia: str = "recursive"      # chunking do LangChain: recursive, struct, semantic, fixed
     tamanho: int = 1024                # caracteres por trecho: 512, 1024 ou 2048
     sobreposicao_pct: int = 20         # 0, 10, 15, 20 ou 25% do tamanho
+    pais: str = ""                     # "secao" = pai e filho, com o pai no Redis
 
 
 class DescricaoColecao(BaseModel):
@@ -985,13 +995,13 @@ def vet_criar_colecao(nova: NovaColecao, pedido: Request):
     quem = auth.exigir_cargo(pedido, sb, "admin")
     try:
         c = _qdrant_ou_502(_vet().criar_colecao, nova.nome.strip(), nova.descricao, quem["email"],
-                           nova.estrategia, nova.tamanho, nova.sobreposicao_pct)
+                           nova.estrategia, nova.tamanho, nova.sobreposicao_pct, nova.pais)
     except ValueError as e:
         raise HTTPException(400, str(e))
     registrar("documento_editado", quem["email"], None,
               {"acao": "colecao_criada", "colecao": c["nome"], "descricao": c["info"]["descricao"],
                "estrategia": c["info"]["estrategia"], "tamanho": c["info"]["chunk"],
-               "sobreposicao": c["info"]["sobreposicao"]},
+               "sobreposicao": c["info"]["sobreposicao"], "pais": c["info"].get("pais")},
               pedido.client.host if pedido.client else None)
     return c
 
@@ -1034,6 +1044,7 @@ def vet_pacote(ped: PedidoPacote, pedido: Request):
     _registrar_recusados(recusados, quem["email"], resumo["colecao"], resumo["pacote"], ip)
     return Response(dados, media_type="application/zip", headers={
         "Content-Disposition": f'attachment; filename="pacote_{resumo["pacote"]}.zip"',
+        "X-Pais": str(resumo.get("pais", "")),
         "X-Graficos-Aceitos": str(resumo["graficos_aceitos"]),
         "X-Graficos-Recusados": str(len(recusados)),
         "X-Graficos-Codigos": ",".join(sorted({e["codigo"] for e in recusados}))})
@@ -1213,6 +1224,113 @@ def vet_tarefa(tid: str, pedido: Request):
     if tid not in _TAREFAS:
         raise HTTPException(404, "tarefa não encontrada (o servidor reiniciou?)")
     return _TAREFAS[tid]
+
+
+# ── leitura para o RAG: pais e imagens, do Redis ─────────────────────────────
+# O agente busca os filhos no Qdrant e vem aqui com o que está no payload deles:
+# pai_id, figura e pdf_id + pagina_pdf. Entra com X-RAG-Token ou com login. A aba
+# Vetorização mostra estas rotas prontas para enviar a quem vai recuperar.
+
+class PedidoPais(BaseModel):
+    ids: list[str]
+
+
+@app.post("/api/rag/pais", tags=["rag"])
+def rag_pais(ped: PedidoPais, pedido: Request):
+    """As seções de vários trechos de uma vez, sem repetir a que veio em dois.
+    `null` para o id que não existe."""
+    auth.exigir_rag_ou_usuario(pedido, sb)
+    if len(ped.ids) > redis_rag.MAX_PAIS_POR_PEDIDO:
+        raise HTTPException(422, f"no máximo {redis_rag.MAX_PAIS_POR_PEDIDO} ids por pedido")
+    return {"pais": redis_rag.ler_pais(ped.ids)}
+
+
+@app.get("/api/rag/pai/{pai_id}", tags=["rag"])
+def rag_pai(pai_id: str, pedido: Request):
+    """Uma seção: texto corrido, tabelas, figuras (com o caminho da imagem) e páginas."""
+    auth.exigir_rag_ou_usuario(pedido, sb)
+    x = redis_rag.ler_pais([pai_id]).get(pai_id)
+    if not x:
+        raise HTTPException(404, "não há pai com esse id")
+    return x
+
+
+def _rag_imagem(caminho: str):
+    from fastapi.responses import Response
+    try:
+        dados, tipo, do_redis = redis_rag.imagem(
+            caminho, lambda c: sb.storage.from_(IMG_BUCKET).download(c))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    except Exception as e:
+        if "not found" in str(e).lower() or "not_found" in str(e).lower():
+            raise HTTPException(404, "não há imagem nesse caminho")
+        raise HTTPException(502, f"o bucket não entregou a imagem: {e}")
+    return Response(dados, media_type=tipo, headers={
+        "X-Origem": "redis" if do_redis else "bucket", "Cache-Control": "private, max-age=3600"})
+
+
+@app.get("/api/rag/imagem/{caminho:path}", tags=["rag"])
+def rag_imagem(caminho: str, pedido: Request):
+    """Só a imagem de uma figura ou gráfico. `caminho` é o `figura` do payload."""
+    auth.exigir_rag_ou_usuario(pedido, sb)
+    return _rag_imagem(caminho)
+
+
+@app.get("/api/rag/pagina/{pdf_id}/{n}", tags=["rag"])
+def rag_pagina(pdf_id: str, n: int, pedido: Request):
+    """Só a imagem da página inteira (150 DPI)."""
+    auth.exigir_rag_ou_usuario(pedido, sb)
+    try:
+        UUID(pdf_id)
+    except ValueError:
+        raise HTTPException(404, f"'{pdf_id}' não é um id de documento")
+    caminho = redis_rag.caminho_da_pagina(sb, pdf_id, n)
+    if not caminho:
+        raise HTTPException(404, "não há imagem dessa página")
+    return _rag_imagem(caminho)
+
+
+@app.get("/api/rag/situacao", tags=["rag"])
+def rag_situacao(pedido: Request):
+    """Quanto há no Redis, quanta memória usa e um exemplo de cada coisa."""
+    auth.exigir_usuario(pedido, sb)
+    return redis_rag.situacao()
+
+
+class NovaChave(BaseModel):
+    nome: str                          # para quem é: aparece na lista e no histórico
+
+
+@app.get("/api/rag/chaves", tags=["rag"])
+def rag_chaves(pedido: Request):
+    """As chaves de acesso que valem hoje. Nunca a chave inteira."""
+    auth.exigir_cargo(pedido, sb, "admin")
+    return redis_rag.listar_chaves()
+
+
+@app.post("/api/rag/chaves", tags=["rag"])
+def rag_criar_chave(nova: NovaChave, pedido: Request):
+    """Gera uma chave de leitura. `chave` só aparece nesta resposta."""
+    quem = auth.exigir_cargo(pedido, sb, "admin")
+    try:
+        c = redis_rag.criar_chave(nova.nome, quem["email"])
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    registrar("chave_rag_criada", quem["email"], None, {"nome": c["nome"], "final": c["final"]},
+              pedido.client.host if pedido.client else None)
+    return c
+
+
+@app.delete("/api/rag/chaves/{id_}", tags=["rag"])
+def rag_revogar_chave(id_: str, pedido: Request):
+    quem = auth.exigir_cargo(pedido, sb, "admin")
+    c = redis_rag.revogar_chave(id_)
+    if not c:
+        raise HTTPException(404, "essa chave não existe mais")
+    registrar("chave_rag_revogada", quem["email"], None, {"nome": c["nome"], "final": c["final"]},
+              pedido.client.host if pedido.client else None)
+    return {"revogada": c["nome"]}
 
 
 # ───────────────────────── figuras ─────────────────────────────────────────
@@ -1723,7 +1841,9 @@ def health():
         # visível de fora de propósito: enquanto WORKER_TOKEN não estiver
         # definido, /api/fila e o heartbeat aceitam qualquer um
         return {"status": "ok", "supabase": "ok",
-                "worker_protegido": bool(auth.WORKER_TOKEN)}
+                "worker_protegido": bool(auth.WORKER_TOKEN),
+                # fora não derruba o site: só a vetorização com pai e filho para
+                "redis": redis_rag.vivo()}
     except Exception as e:
         raise HTTPException(status_code=503, detail=f"Supabase indisponível: {e}")
 

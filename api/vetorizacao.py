@@ -40,7 +40,7 @@ from typing import Any
 
 import httpx
 
-from api import chunker, graficos
+from api import chunker, graficos, redis_rag
 
 MODELO_DENSO = "Qwen/Qwen3-Embedding-0.6B"
 MODELO_ESPARSO = "opensearch-project/opensearch-neural-sparse-encoding-doc-v2-distill"
@@ -114,14 +114,17 @@ def _descricao(texto: str) -> str:
 
 def criar_colecao(nome: str, descricao: str = "", quem: str = "",
                   estrategia: str = "recursive", tamanho: int = chunker.TAMANHO,
-                  sobreposicao_pct: int = 20) -> dict:
+                  sobreposicao_pct: int = 20, pais: str = "") -> dict:
     """Cria a coleção e grava nela, como metadado do próprio Qdrant, a descrição
     escrita por quem criou e o que já se sabe na hora: data, autor, modelos e
     fatiamento. Fica junto da coleção, para quem a consultar de outro lugar.
 
     A estratégia de chunking (do LangChain), o tamanho dos trechos e a
     sobreposição são escolhidos aqui e não mudam depois: todo pacote desta
-    coleção sai com eles, então os trechos nunca se misturam."""
+    coleção sai com eles, então os trechos nunca se misturam.
+
+    `pais="secao"` liga o pai e filho: os trechos são cortados dentro das seções
+    do artigo e cada um aponta para a sua, guardada no Redis."""
     if not _NOME_OK.match(nome or ""):
         raise ValueError("nome: 3 a 63 caracteres, só minúsculas, números e _")
     descricao = _descricao(descricao)
@@ -133,6 +136,9 @@ def criar_colecao(nome: str, descricao: str = "", quem: str = "",
     if sobreposicao_pct not in chunker.SOBREPOSICOES_PCT:
         raise ValueError("sobreposição: escolha "
                          + ", ".join(f"{p}%" for p in chunker.SOBREPOSICOES_PCT))
+    pais = chunker.normalizar_pais(pais)
+    if pais and redis_rag.vivo() != "ok":
+        raise ValueError("pai e filho precisa do Redis, e ele não está respondendo neste servidor")
     existentes = {c["name"] for c in _req("GET", "/collections")["result"]["collections"]}
     if nome in existentes:
         raise ValueError(f"a coleção {nome} já existe")
@@ -141,13 +147,18 @@ def criar_colecao(nome: str, descricao: str = "", quem: str = "",
         "sparse_vectors": {NOME_ESPARSO: {}},
     })
     _indices(nome)
+    if pais:                     # agrupar a busca por pai pede índice
+        _req("PUT", f"/collections/{nome}/index", params={"wait": "true"},
+             json={"field_name": "pai_id", "field_schema": "keyword"})
     info = {"descricao": descricao,
             "criada_em": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "criada_por": quem, "modelo_denso": MODELO_DENSO, "modelo_esparso": MODELO_ESPARSO,
             "chunk": tamanho, "sobreposicao": chunker.sobreposicao_de(tamanho, sobreposicao_pct),
             "sobreposicao_pct": sobreposicao_pct, "chunk_unidade": "caracteres",
             "estrategia": estrategia, "chunk_biblioteca": "langchain-text-splitters",
-            "versao_chunker": chunker.versao(estrategia)}
+            "versao_chunker": chunker.versao(estrategia, pais)}
+    if pais:
+        info |= {"pais": pais, "pai_min": chunker.PAI_MIN, "pai_max": chunker.PAI_MAX}
     _req("PATCH", f"/collections/{nome}", json={"metadata": info})
     return {"nome": nome, "pontos": 0, "compativel": True, "motivo": "",
             "teste": nome.startswith("teste_"), "info": info}
@@ -383,7 +394,62 @@ def fatiamento_da_colecao(colecao: str) -> dict:
     sobre = meta.get("sobreposicao")
     sobre = int(sobre) if sobre is not None else chunker.SOBREPOSICAO
     return {"estrategia": chunker.normalizar_estrategia(meta.get("estrategia")),
-            "tamanho": tamanho, "sobreposicao": sobre}
+            "tamanho": tamanho, "sobreposicao": sobre,
+            "pais": chunker.normalizar_pais(meta.get("pais"))}
+
+
+# ────────────────────────────── pai e filho ─────────────────────────────────
+
+def pais_do_documento(colecao: str, pdf_id: str, arquivo: str, titulo: str,
+                      paginas: list[dict], estrategia: str, pais: str) -> list[dict]:
+    """Os pais prontos para o Redis, com o id que os filhos vão levar."""
+    fora = []
+    for x in chunker.gerar_pais(paginas, estrategia, pais):
+        fora.append({"id": chunker.id_do_pai(colecao, pdf_id, x, estrategia),
+                     "colecao": colecao, "pdf_id": pdf_id, "arquivo": arquivo,
+                     "documento": titulo, **x})
+    return fora
+
+
+def pais_dos_filhos(colecao: str, pdf_id: str) -> tuple[set[str], int]:
+    """Os pai_id que os pontos do documento usam, e quantos trechos de texto
+    estão sem pai (tabela e figura de documento sem texto não têm mesmo)."""
+    usados, sem, oferta = set(), 0, None
+    while True:
+        corpo = {"limit": 1000, "with_payload": ["pai_id", "tipo"], "with_vector": False,
+                 "filter": {"must": [{"key": "pdf_id", "match": {"value": pdf_id}}]}}
+        if oferta is not None:
+            corpo["offset"] = oferta
+        r = _req("POST", f"/collections/{colecao}/points/scroll", json=corpo, timeout=120)["result"]
+        for p in r["points"]:
+            pl = p.get("payload") or {}
+            if pl.get("pai_id"):
+                usados.add(pl["pai_id"])
+            elif pl.get("tipo") == "texto":
+                sem += 1
+        oferta = r.get("next_page_offset")
+        if oferta is None:
+            return usados, sem
+
+
+def refazer_pais(sb, colecao: str, pdf_id: str, faltam: set[str], gravar: bool = True) -> set[str]:
+    """Recria a partir dos blocos os pais que sumiram do Redis. O id sai do
+    conteúdo: se o texto mudou desde a vetorização, o pai não volta igual e
+    segue na lista devolvida, a dos que continuam faltando."""
+    if not faltam:
+        return set()
+    p = sb.table("pdfs").select("pdf_file").eq("id", pdf_id).execute().data
+    if not p:
+        return set(faltam)
+    m = (sb.table("article_metadata").select("title").eq("pdf_id", pdf_id).execute().data or [{}])[0]
+    fat = fatiamento_da_colecao(colecao)
+    paginas, _ = paginas_do_documento(sb, pdf_id)
+    todos = pais_do_documento(colecao, pdf_id, p[0]["pdf_file"], m.get("title") or "",
+                              paginas, fat["estrategia"], fat["pais"])
+    achados = [x for x in todos if x["id"] in faltam]
+    if gravar:
+        redis_rag.gravar_pais(colecao, pdf_id, achados)
+    return set(faltam) - {x["id"] for x in achados}
 
 
 def montar_pacote(sb, colecao: str, ids: list[str], quem: str) -> tuple[bytes, dict]:
@@ -400,12 +466,14 @@ def montar_pacote(sb, colecao: str, ids: list[str], quem: str) -> tuple[bytes, d
              .in_("pdf_id", ids).execute().data}
 
     fat = fatiamento_da_colecao(colecao)
-    estrategia = fat["estrategia"]
+    estrategia, pais = fat["estrategia"], fat["pais"]
+    total_pais = 0
     pacote = datetime.now().strftime("%Y%m%d-%H%M") + "-" + uuid.uuid4().hex[:6]
     man = {"pacote": pacote, "colecao": colecao, "criado_por": quem,
            "criado_em": datetime.now(timezone.utc).isoformat(timespec="seconds"),
            "chunk": {"tamanho": fat["tamanho"], "sobreposicao": fat["sobreposicao"],
-                     "estrategia": estrategia, "versao": chunker.versao(estrategia)},
+                     "estrategia": estrategia, "versao": chunker.versao(estrategia, pais),
+                     **({"pais": pais} if pais else {})},
            "modelos": MODELOS, "documentos": [],
            # só a URL: a chave quem tem é quem roda, e ela não viaja no pacote
            "qdrant_url": _qd()[0]}
@@ -419,6 +487,14 @@ def montar_pacote(sb, colecao: str, ids: list[str], quem: str) -> tuple[bytes, d
             slug = p["pdf_file"].removesuffix(".pdf")
             z.writestr(f"docs/{slug}/blocos.json", json.dumps(paginas, ensure_ascii=False))
             z.writestr(f"docs/{slug}/{slug}.md", _md(paginas, m.get("title") or slug))
+            if pais:
+                # o pai nasce antes do filho: está no Redis quando o pacote sai. Se o
+                # Redis não responder, RedisFora sobe daqui e nenhum pacote é entregue
+                lista = pais_do_documento(colecao, p["id"], p["pdf_file"], m.get("title") or "",
+                                          paginas, estrategia, pais)
+                redis_rag.gravar_pais(colecao, p["id"], lista)
+                total_pais += len(lista)
+                z.writestr(f"docs/{slug}/pais.json", json.dumps(lista, ensure_ascii=False))
             # o pacote leva todos os blocos; a GPU recusa os mesmos gráficos que
             # este relatório aponta, pela mesma regra (chunker -> graficos)
             g = graficos.conferir(paginas)
@@ -433,6 +509,7 @@ def montar_pacote(sb, colecao: str, ids: list[str], quem: str) -> tuple[bytes, d
         z.writestr("pacote.json", json.dumps(man, ensure_ascii=False, indent=1))
     return buf.getvalue(), {"pacote": pacote, "documentos": len(man["documentos"]),
                             "colecao": colecao, "estrategia": estrategia,
+                            **({"pais": total_pais} if pais else {}),
                             "graficos_aceitos": aceitos, "graficos_recusados": recusados}
 
 
@@ -531,6 +608,15 @@ def conferir_vetores(sb, pasta: Path, colecao: str | None = None) -> dict:
     if atual and est_col != est_pacote:
         avisos.append(f"a coleção usa o chunking {est_col}; este pacote foi fatiado com "
                       f"{est_pacote}. Misturar estratégias atrapalha a busca.")
+    # aqui não é aviso: filho sem pai (ou pai de outra coleção) deixa a busca quebrada
+    pais_col = chunker.normalizar_pais((cols[col].get("info") or {}).get("pais"))
+    pais_pac = chunker.normalizar_pais(man["chunk"].get("pais"))
+    if pais_col != pais_pac:
+        raise ValueError(f"a coleção {col} {'usa' if pais_col else 'não usa'} pai e filho e este "
+                         f"pacote {'foi' if pais_pac else 'não foi'} feito assim: baixe um pacote para {col}")
+    if pais_pac and col != man.get("colecao"):
+        raise ValueError(f"os pais deste pacote são da coleção {man.get('colecao')}: "
+                         f"baixe um pacote para {col}")
 
     pontos = pontos_por_documento(sb, col, usar_cache=False)
     itens = []
@@ -556,6 +642,14 @@ def conferir_vetores(sb, pasta: Path, colecao: str | None = None) -> dict:
             "graficos_recusados": graficos_recusados_do_pacote(man)}
 
 
+def _podar(colecao: str, pdf_id: str, usados: set[str]) -> None:
+    """Faxina: se falhar, sobra um pai sem filho, que não atrapalha a busca."""
+    try:
+        redis_rag.podar_pais(colecao, pdf_id, usados)
+    except redis_rag.RedisFora as e:
+        print(f"[redis] {pdf_id} em {colecao}: não deu para podar os pais antigos: {e}")
+
+
 def graficos_recusados_do_pacote(man: dict) -> list[dict]:
     """Os gráficos que ficaram fora, como a GPU os relatou (ou, em pacote de
     script antigo, como o site os apontou ao montar)."""
@@ -568,11 +662,40 @@ def graficos_recusados_do_pacote(man: dict) -> list[dict]:
     return fora
 
 
+def _pais_do_zip(pasta: Path, colecao: str, estrategia: str) -> dict[str, list[dict]]:
+    """Os pais que voltaram no zip, por documento. Só entra o que confere com o
+    próprio id: um zip mexido à mão não troca o texto de um pai."""
+    arq, fora = pasta / "pais.jsonl", {}
+    if arq.exists():
+        for linha in open(arq, encoding="utf-8"):
+            x = json.loads(linha) if linha.strip() else None
+            if x and x.get("colecao") == colecao and \
+                    chunker.id_do_pai(colecao, x.get("pdf_id"), x, estrategia) == x.get("id"):
+                fora.setdefault(x["pdf_id"], []).append(x)
+    return fora
+
+
+def _garantir_pais(sb, colecao: str, pdf_id: str, usados: set[str],
+                   do_zip: list[dict] | None = None) -> None:
+    """Todo pai que os filhos usam está no Redis, ou erro. Normalmente já está,
+    desde a montagem do pacote; se sumiu, volta do zip ou dos blocos."""
+    faltam = redis_rag.faltando(usados)
+    if faltam and do_zip:
+        redis_rag.gravar_pais(colecao, pdf_id, [x for x in do_zip if x["id"] in faltam])
+        faltam = redis_rag.faltando(usados)
+    faltam = refazer_pais(sb, colecao, pdf_id, faltam)
+    if faltam:
+        raise ValueError(f"{len(faltam)} pai(s) destes trechos não estão no Redis e o texto do "
+                         "documento mudou desde o pacote: baixe um pacote novo e vetorize de novo")
+
+
 def importar_vetores(sb, pasta: Path, substituir: bool = False,
                      colecao: str | None = None) -> dict:
     rel = conferir_vetores(sb, pasta, colecao)
     col = rel["colecao"]
     man, por_doc = _ler(pasta)
+    pais = chunker.normalizar_pais(man["chunk"].get("pais"))
+    do_zip = _pais_do_zip(pasta, col, man["chunk"].get("estrategia")) if pais else {}
     docs = {d["pdf_id"]: d for d in man["documentos"]}
     _indices(col)
     gravados, pulados, falhas = [], [], []
@@ -586,6 +709,12 @@ def importar_vetores(sb, pasta: Path, substituir: bool = False,
         d = docs[it["pdf_id"]]
         inicio = datetime.now(timezone.utc).isoformat(timespec="seconds")
         try:
+            if pais:              # antes de apagar ou gravar qualquer ponto
+                textos = [x["payload"] for x in por_doc[d["pdf_id"]]]
+                if any(x.get("tipo") == "texto" and not x.get("pai_id") for x in textos):
+                    raise ValueError("há trechos de texto sem pai: rode de novo com o script atual")
+                usados = {x["pai_id"] for x in textos if x.get("pai_id")}
+                _garantir_pais(sb, col, d["pdf_id"], usados, do_zip.get(d["pdf_id"]))
             if it["situacao"] == "ja_vetorizado":
                 # tira os pontos dele, novos e antigos, antes de gravar os de agora
                 filtro = [{"key": "pdf_id", "match": {"value": d["pdf_id"]}}]
@@ -611,6 +740,8 @@ def importar_vetores(sb, pasta: Path, substituir: bool = False,
             sb.table("pdfs").update({"vectorized": True, "vectorized_at": agora[:19]}) \
                 .eq("id", d["pdf_id"]).execute()
             gravados.append({**it, "pontos": len(pts)})
+            if pais:
+                _podar(col, d["pdf_id"], usados)
         except Exception as e:
             falhas.append({**it, "situacao": "erro", "motivo": str(e)[:160]})
             try:
@@ -661,6 +792,7 @@ def confirmar(sb, colecao: str, ids: list[str]) -> dict:
     os pontos de novo e recusa documento incompleto ou fora do acervo."""
     lista = {d["pdf_id"]: d for d in pendentes(sb, colecao)}
     novos = _NOVOS.get(colecao, {})
+    pais = fatiamento_da_colecao(colecao)["pais"] if lista else None
     confirmados, recusados = [], []
     for pid in ids:
         d = lista.get(pid)
@@ -672,6 +804,15 @@ def confirmar(sb, colecao: str, ids: list[str]) -> dict:
         if not d["completo"]:
             recusados.append({**d, "motivo": "faltam trechos: o envio parou no meio? rode de novo "
                                              "com o mesmo pacote"}); continue
+        if pais:
+            usados, sem = pais_dos_filhos(colecao, pid)
+            if sem:
+                recusados.append({**d, "motivo": f"{sem} trecho(s) sem pai: baixe um pacote novo e "
+                                                 "rode com o script atual e --substituir"}); continue
+            try:
+                _garantir_pais(sb, colecao, pid, usados)
+            except ValueError as e:
+                recusados.append({**d, "motivo": str(e)}); continue
         nv = novos[pid]
         sb.table("vectorizations").upsert({
             "pdf_id": pid, "collection": colecao,
@@ -683,6 +824,8 @@ def confirmar(sb, colecao: str, ids: list[str]) -> dict:
         }, on_conflict="pdf_id,collection").execute()
         sb.table("pdfs").update({"vectorized": True, "vectorized_at": nv["ingestao"][:19]})             .eq("id", pid).execute()
         confirmados.append(d)
+        if pais:
+            _podar(colecao, pid, usados)
     _CACHE.pop(colecao, None)
     return {"colecao": colecao, "confirmados": confirmados, "recusados": recusados}
 

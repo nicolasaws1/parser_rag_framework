@@ -17,6 +17,7 @@ leva alguns segundos na primeira vez.
 from __future__ import annotations
 
 from api import extracao
+from api import redis_rag
 from api import vetorizacao as V
 
 
@@ -85,7 +86,7 @@ def remover(sb, pdf_id: str, vetores: bool = True) -> dict:
             V._NOVOS.get(col, {}).pop(pdf_id, None)
 
     imgs = r.pop("_imagens")
-    r.pop("_prefixo")
+    prefixo = r.pop("_prefixo")
     for i in range(0, len(imgs), 100):
         sb.storage.from_("images").remove(imgs[i:i + 100])
     try:
@@ -95,4 +96,15 @@ def remover(sb, pdf_id: str, vetores: bool = True) -> dict:
 
     sb.table("pdfs").delete().eq("id", pdf_id).execute()
     r["vetores_apagados"] = vetores
+    # por último: com o Redis fora, o documento sai do mesmo jeito, e o resto
+    # sai depois com scripts/carregar_redis.py limpar
+    r["redis"] = redis_rag.vivo()
+    if r["redis"] == "ok":
+        try:
+            if prefixo:
+                redis_rag.esquecer_imagens(prefixo, pdf_id)
+            if vetores:
+                redis_rag.apagar_pais(pdf_id=pdf_id)
+        except redis_rag.RedisFora:
+            r["redis"] = "fora"
     return r

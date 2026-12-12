@@ -117,6 +117,19 @@ def exigir_worker_ou_usuario(pedido: Request, sb) -> None:
     exigir_usuario(pedido, sb)
 
 
+def exigir_rag_ou_usuario(pedido: Request, sb) -> None:
+    """Leitura de pais e imagens: quem recupera manda `X-RAG-Token`, com a chave
+    que um admin gerou na aba Vetorização; a equipe usa o login. A chave só abre
+    as rotas que chamam esta função, todas de leitura."""
+    chave = (pedido.headers.get("X-RAG-Token") or "").strip()
+    if chave:
+        from api import redis_rag
+        if redis_rag.chave_valida(chave):
+            return
+        raise HTTPException(401, "chave de acesso inválida ou revogada (X-RAG-Token)")
+    exigir_usuario(pedido, sb)
+
+
 def entrar(email: str, senha: str) -> dict:
     """Login. Devolve o token de acesso e o usuário."""
     try:

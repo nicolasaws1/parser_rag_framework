@@ -21,6 +21,10 @@ e figura inteiras, e o texto corrido pela estratégia da coleção (recursive,
 struct, semantic ou fixed, do LangChain; `blocos` nas coleções antigas). A
 estratégia vem no pacote. Os modelos estão em vetorizador/embeddings.py.
 
+Coleção com pai e filho: os pais (seções do artigo) já estão no Redis do site
+quando o pacote é baixado. Aqui os filhos são cortados dentro deles e levam o
+`pai_id`. Este script não fala com o Redis.
+
 Documento que já tem pontos na coleção (gravados por aqui ou pelos scripts
 antigos) é pulado antes de calcular, a menos que se passe --substituir: aí os
 pontos antigos dele saem e os novos entram.
@@ -91,7 +95,8 @@ class Qdrant:
             raise RuntimeError(f"Qdrant {r.status_code}: {r.text[:200]}")
         return r.json()
 
-    def conferir_colecao(self, col: str, estrategia: str | None = None) -> None:
+    def conferir_colecao(self, col: str, estrategia: str | None = None,
+                         pais: str | None = None) -> None:
         try:
             info = self.req("GET", f"/collections/{col}")["result"]
         except RuntimeError as e:
@@ -106,6 +111,9 @@ class Qdrant:
             sys.exit(f"a coleção {col} usa o chunking "
                      f"{chunker.normalizar_estrategia(meta.get('estrategia'))} e este pacote foi "
                      f"fatiado com {estrategia}: baixe um pacote para {col} na aba Vetorização")
+        if chunker.normalizar_pais(meta.get("pais")) != pais:
+            sys.exit(f"a coleção {col} {'usa' if meta.get('pais') else 'não usa'} pai e filho e este "
+                     f"pacote {'usa' if pais else 'não usa'}: baixe um pacote para {col} na aba Vetorização")
         p = info.get("config", {}).get("params", {})
         v = p.get("vectors") or {}
         if not (isinstance(v, dict) and (v.get(NOME_DENSO) or {}).get("size") == DIM
@@ -151,6 +159,22 @@ class Qdrant:
                      json={"points": pontos}, timeout=300)
 
 
+def ligar_aos_pais(trechos: list[dict], paginas: list[dict], arquivo: Path, d: dict,
+                   col: str, estrategia: str, pais: str) -> None:
+    """Põe em cada filho o id do pai que o site gravou. Refaz os pais daqui e
+    compara: se o código da GPU cortasse diferente do código do site, os filhos
+    apontariam para pais que não existem."""
+    do_site = [x["id"] for x in json.loads(arquivo.read_text(encoding="utf-8"))]
+    daqui = [chunker.id_do_pai(col, d["pdf_id"], x, estrategia)
+             for x in chunker.gerar_pais(paginas, estrategia, pais)]
+    if do_site != daqui:
+        sys.exit(f"{d['pdf_file']}: os pais calculados aqui não batem com os do site. O código "
+                 "desta máquina e o do site são de versões diferentes: atualize os dois e baixe "
+                 "o pacote de novo")
+    for c in trechos:
+        c["pai_id"] = do_site[c["pai"]] if c.get("pai") is not None else None
+
+
 # ───────────────────────────── principal ────────────────────────────────────
 
 def main() -> None:
@@ -173,16 +197,21 @@ def main() -> None:
         z.extractall(trab)
 
     col = a.colecao.strip() or man["colecao"]
+    pais = chunker.normalizar_pais(man["chunk"].get("pais"))
+    if pais and col != man["colecao"]:
+        sys.exit(f"este pacote tem pai e filho, e os pais são da coleção {man['colecao']}: "
+                 f"para {col}, baixe um pacote dela")
     if col != man["colecao"]:
         print(f"coleção trocada: o pacote pedia {man['colecao']}, vai para {col}")
         man["colecao"] = col
     ck = man["chunk"]
     estrategia = chunker.normalizar_estrategia(ck.get("estrategia"))
-    if ck.get("versao") != chunker.versao(estrategia):
-        print(f"aviso: pacote feito com {ck.get('versao')}, este código é {chunker.versao(estrategia)}")
+    if ck.get("versao") != chunker.versao(estrategia, pais):
+        print(f"aviso: pacote feito com {ck.get('versao')}, este código é {chunker.versao(estrategia, pais)}")
     docs = man["documentos"]
     print(f"pacote {man['pacote']}: {len(docs)} documento(s) para a coleção {col}")
-    print(f"fatiamento: {estrategia}, {ck['tamanho']} caracteres, sobreposição {ck['sobreposicao']}\n")
+    print(f"fatiamento: {estrategia}, {ck['tamanho']} caracteres, sobreposição {ck['sobreposicao']}"
+          + (", dentro das seções (pai e filho)" if pais else "") + "\n")
 
     qd = None
     if a.enviar:
@@ -191,7 +220,7 @@ def main() -> None:
         if not url or not chave:
             sys.exit("--enviar precisa de QDRANT_API_KEY (e da URL, que vem no pacote ou em QDRANT_URL)")
         qd = Qdrant(url, chave)
-        qd.conferir_colecao(col, estrategia)
+        qd.conferir_colecao(col, estrategia, pais)
         ja = {d["pdf_id"]: qd.pontos_do_documento(col, d) for d in docs}
         tem = [d for d in docs if ja[d["pdf_id"]]]
         if tem and not a.substituir:
@@ -222,7 +251,11 @@ def main() -> None:
         paginas = json.loads((trab / "docs" / d["slug"] / "blocos.json").read_text(encoding="utf-8"))
         recusados: list[dict] = []
         trechos = chunker.gerar_chunks(paginas, ck["tamanho"], ck["sobreposicao"], estrategia,
-                                       embed_fn=getattr(emb, "matriz", None), recusados=recusados)
+                                       embed_fn=getattr(emb, "matriz", None), recusados=recusados,
+                                       pais=pais)
+        if pais:
+            ligar_aos_pais(trechos, paginas, trab / "docs" / d["slug"] / "pais.json", d, col,
+                           estrategia, pais)
         # vai no pacote.json da saída: o site mostra ao conferir e ao gravar
         d["graficos_recusados"] = recusados
         (partes / f"{d['pdf_id']}.recusados.json").write_text(
@@ -239,10 +272,11 @@ def main() -> None:
         with open(tmp, "w", encoding="utf-8") as f:
             for c, dn, es in zip(trechos, densos, esparsos):
                 f.write(json.dumps({
-                    "id": chunker.id_do_ponto(col, d["pdf_id"], c["indice"], estrategia),
+                    "id": chunker.id_do_ponto(col, d["pdf_id"], c["indice"], estrategia, pais),
                     "pdf_id": d["pdf_id"],
                     "payload": chunker.montar_payload(c, d, col, modelos, ingestao,
-                                                      ck["tamanho"], ck["sobreposicao"], estrategia),
+                                                      ck["tamanho"], ck["sobreposicao"], estrategia,
+                                                      pais),
                     "denso": dn, "esparso": es}, ensure_ascii=False) + "\n")
         tmp.replace(partes / f"{d['pdf_id']}.jsonl")
         tipos = {}
@@ -275,6 +309,13 @@ def main() -> None:
             if parte.exists():
                 for linha in open(parte, encoding="utf-8"):
                     f.write(linha); n += 1
+    if pais:         # o zip fica completo: se o Redis perder os pais, ele os devolve
+        with open(saida / "pais.jsonl", "w", encoding="utf-8") as f:
+            for d in docs:
+                if (partes / f"{d['pdf_id']}.jsonl").exists():
+                    for x in json.loads((trab / "docs" / d["slug"] / "pais.json")
+                                        .read_text(encoding="utf-8")):
+                        f.write(json.dumps(x, ensure_ascii=False) + "\n")
     fora = 0
     for d in man["documentos"]:          # inclui os calculados numa sessão anterior
         rf = partes / f"{d['pdf_id']}.recusados.json"

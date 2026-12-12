@@ -213,6 +213,38 @@ ss -ltn | awk 'NR>1{print $4}' | grep -oE '[0-9]+$' | sort -n | uniq
 
 Em produção ficou `API_PORTA=8010`.
 
+## O Redis (pais da vetorização e imagens)
+
+Entrou em 12/12/2026. Sobe junto com a API, sem porta publicada e sem senha: só a
+`api`, na rede interna do compose, fala com ele. Com ele fora do ar o site segue
+funcionando; param os pacotes das coleções com pai e filho.
+
+**Antes de subir, veja a memória livre.** O Redis guarda tudo na RAM, e o servidor é
+compartilhado. O limite padrão é 2 GB (`REDIS_MEMORIA` no `.env`); as imagens de 160
+documentos somam 643 MB, e com os 244 do acervo extraídos serão ~1,1 GB. Em 12/12/2026
+o servidor tinha 25 GB no total e 22 GB livres. Olhe a coluna `available`:
+
+```bash
+free -h
+```
+
+Na primeira vez, diga o nome dele: `up -d --build api` sozinho não sobe o Redis.
+
+```bash
+cd ~/parser_rag_framework && git pull && sudo docker compose up -d --build api redis
+sudo docker compose exec api python scripts/carregar_redis.py imagens
+sudo docker compose exec api python scripts/carregar_redis.py situacao
+```
+
+A carga das imagens pode ser repetida: só baixa o que falta ou mudou. Os pais não
+precisam de carga, nascem quando o pacote é montado.
+
+Os dados ficam no volume `redis_data` e sobrevivem a reinício e a `down`.
+`docker compose down -v` apaga o volume: as imagens voltam do bucket, e os pais voltam
+com `carregar_redis.py pais --aplicar` (menos os de documento editado depois de
+vetorizado, que precisam ser vetorizados de novo). As chaves de acesso da API de
+recuperação não voltam: é preciso gerar outras na aba Vetorização e reenviar.
+
 ## O que mordeu no primeiro deploy (2026-08-15)
 
 Ficou de pé no servidor `sb100`, com Docker snap e sudo restrito a

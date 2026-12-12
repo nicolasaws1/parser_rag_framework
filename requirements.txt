@@ -6,4 +6,5 @@ python-dotenv
 httpx
 requests          # scripts/ (acervo, checar_rls, testar_acesso)
 pymupdf           # contagem de páginas e conferência dos PDFs em acervo.py
+redis             # pais e imagens do RAG; Python puro (sem hiredis: a CPU só tem SSE2)
 python-multipart  # upload do zip de extracao na aba Extracao

@@ -16,6 +16,7 @@ services:
       # fecha /api/fila e o heartbeat: só quem manda X-Worker-Token entra.
       # Sem esta variável eles ficam ABERTOS (/api/health denuncia).
       WORKER_TOKEN: ${WORKER_TOKEN:?defina WORKER_TOKEN no .env}
+      REDIS_URL: redis://redis:6379/0
     expose:
       - "8000"
     ports:
@@ -27,6 +28,37 @@ services:
       # Fica na rede interna do servidor, que não tem IP público. Todo endpoint
       # exige login; só /api/health responde sem token.
       - "${API_PORTA:-8000}:8000"
+    networks: [sb100]
+
+  # Pais da vetorização (seções dos artigos) e cópia rápida das imagens do bucket.
+  # Ver api/redis_rag.py. Sem porta publicada de propósito: não tem senha, e só a
+  # api, nesta rede, fala com ele.
+  #
+  # A api NÃO depende dele para subir: com o Redis fora, o site segue no ar.
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      # grava em disco a cada segundo: os pais não podem sumir num reinício
+      - --appendonly
+      - "yes"
+      - --save
+      - ""
+      # as imagens de 160 documentos somam 643 MB; com os 244 do acervo extraídos,
+      # ~1,1 GB. O servidor tem 25 GB (22 livres em 12/12/2026). Passando do limite saem as
+      # menos usadas; pai não sai nunca (não tem prazo)
+      - --maxmemory
+      - ${REDIS_MEMORIA:-2gb}
+      - --maxmemory-policy
+      - volatile-lru
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     networks: [sb100]
 
   caddy:
@@ -80,5 +112,6 @@ networks:
   sb100:
 
 volumes:
+  redis_data:
   caddy_data:
   caddy_config:

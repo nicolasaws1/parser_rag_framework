@@ -16,6 +16,7 @@ Converte artigos e boletins agronômicos (texto, tabelas, figuras, gráficos e f
 - [Visão geral](#visão-geral)
 - [Arquitetura da extração](#arquitetura-da-extração)
 - [Figuras e gráficos](#figuras-e-gráficos)
+- [Pai e filho, e o Redis](#pai-e-filho-e-o-redis)
 - [Estrutura do repositório](#estrutura-do-repositório)
 - [Como rodar](#como-rodar)
 - [API](#api)
@@ -210,6 +211,54 @@ QDRANT_API_KEY=... python vetorizador/rodar_vetorizacao.py pacote_….zip --envi
 - A descrição do gráfico é a do Chandra, e a regra não mede a qualidade dela. O erro típico é acertar o valor e errar a estrutura (painel, série, eixo); ver [`docs/pesquisa-visao-graficos.md`](docs/pesquisa-visao-graficos.md).
 - Gráfico só entra como parte de um documento extraído. Não há rota para enviar uma imagem de gráfico avulsa.
 
+## Pai e filho, e o Redis
+
+Opção escolhida ao criar a coleção, na aba Vetorização. Não muda depois, e as coleções que já existem seguem como estão.
+
+**Pai** é a seção do artigo. **Filho** é o trecho que vira ponto no Qdrant: ele é cortado dentro da seção e leva o `pai_id` dela. A busca encontra pelo filho, que é curto e preciso, e quem responde lê o pai, que tem o contexto.
+
+```
+site monta o pacote ──► grava os PAIS no Redis ──► entrega o zip
+                                                       │
+GPU corta os FILHOS dentro de cada pai, com o pai_id ◄─┘ ──► Qdrant
+                                                       │
+site confirma: todo pai_id dos filhos existe no Redis ◄┘
+```
+
+| Regra | Onde |
+|---|---|
+| A seção começa num bloco com `rotulo` de título. Sem rótulo, vale a forma do bloco (numeração, caixa alta, nome conhecido). | `chunker._titulo_no_modo_pais` |
+| Seção com menos de 400 caracteres se junta à vizinha. Com mais de 4.000, é dividida entre parágrafos (a última parte pode ir a 4.400). | `chunker._faixas_pais` |
+| Cabeçalho, rodapé e número de página ficam fora do texto. | `chunker._ler` |
+| Tabela e figura pertencem à seção onde aparecem e vão em listas próprias do pai. | `chunker.gerar_pais` |
+| O pai é gravado antes de o pacote sair. Com o Redis fora do ar, não sai pacote. | `vetorizacao.montar_pacote` |
+| O `pai_id` sai do conteúdo. Corrigir o texto cria um pai novo e não mexe no que os filhos antigos usam. | `chunker.id_do_pai` |
+| Pai sem nenhum filho é apagado na confirmação seguinte, depois de 7 dias. | `redis_rag.podar_pais` |
+
+Nos 160 documentos extraídos até 11/12/2026 são 2.767 pais, com mediana de 2.267 caracteres, e ocupam 12 MB.
+
+O mesmo Redis guarda uma **cópia das imagens** do bucket `images`: recortes de figura e gráfico, e páginas inteiras. A origem continua sendo o bucket. Se a memória passar do limite (`REDIS_MEMORIA`), saem as imagens menos usadas, nunca os pais, e a próxima leitura busca no bucket. Extração enviada pelo site atualiza as imagens sozinha; script que troca imagem pela sua máquina (`gerar_figuras.py`) pede `scripts/carregar_redis.py imagens` no servidor.
+
+### Ler de fora (agente)
+
+O Redis não tem porta publicada. Quem está fora usa as rotas `/api/rag/*`. Na aba **Vetorização**, o bloco **4. API de recuperação** mostra os endereços, testa a API e monta a mensagem para enviar a quem vai recuperar. Ali um admin também gera a **chave de acesso**, uma por pessoa ou sistema, e revoga quando quiser. Ela vai no cabeçalho `X-RAG-Token`, só serve para leitura, aparece inteira uma única vez (o Redis guarda o sha256) e cada criação ou revogação fica no histórico.
+
+```python
+import requests
+SITE, H = "https://sb100extracao.optin.com.br", {"X-RAG-Token": chave}
+
+# filhos = payloads que a busca no Qdrant devolveu
+ids  = list({f["pai_id"] for f in filhos if f.get("pai_id")})
+pais = requests.post(f"{SITE}/api/rag/pais", headers=H, json={"ids": ids}).json()["pais"]
+
+f = filhos[0]
+pais[f["pai_id"]]["texto"]        # a seção; também secao, paginas, tabelas, figuras, documento
+figura = requests.get(f"{SITE}/api/rag/imagem/{f['figura']}", headers=H).content          # se tipo == "figura"
+pagina = requests.get(f"{SITE}/api/rag/pagina/{f['pdf_id']}/{f['pagina_pdf']}", headers=H).content
+```
+
+As rotas de imagem devolvem só os bytes (JPEG ou PNG). O cabeçalho `X-Origem` diz se veio do `redis` ou do `bucket`.
+
 ## Estrutura do repositório
 
 ```
@@ -224,6 +273,7 @@ api/                         API FastAPI (servidor sem GPU)
   avaliacao_figuras.py       aba Análise de figuras: a equipe avalia a descrição de cada figura
   chunker.py                 fatiamento (1024 caracteres, 20% de sobreposição, tabela e figura inteiras)
   vetorizacao.py             coleções do Qdrant, pacote para a GPU, conferência/gravação dos vetores
+  redis_rag.py               Redis: pais (seções dos artigos) e cópia rápida das imagens do bucket
 front/
   index.html                 site de inspeção (HTML + CSS + JS num arquivo só, sem build)
 extractor/                   extração (precisa de GPU)
@@ -253,6 +303,8 @@ scripts/                     operação do acervo e do banco
   reclassificar_figuras.py   corrige figuras marcadas como gráfico que são fotografia
   preencher_rotulos.py       põe o rótulo de layout (título, margem...) nos blocos extraídos antes de 11/12/2026
   testar_graficos.py         testa a entrada de gráficos na vetorização (sem rede)
+  testar_pais.py             testa pai e filho e o Redis, do pacote às rotas (sem rede)
+  carregar_redis.py          carrega as imagens no Redis e confere os pais (roda no servidor)
   limpar_orfaos.py           remove imagens do bucket sem referência
   checar_tudo.py             roda todas as conferências e devolve um veredito
   checar_rls.py, checar_deploy.py, testar_acesso.py, diag_supabase.py, inspect_schema.py
@@ -283,7 +335,7 @@ cp .env.example .env    # e preencha, incluindo WORKER_TOKEN
 docker compose up -d --build
 ```
 
-Sobe dois contêineres: `api` (FastAPI, usuário sem privilégio, com healthcheck) e `caddy` (HTTPS). O passo a passo está em [`docs/deploy.md`](docs/deploy.md).
+Sobe três contêineres: `api` (FastAPI, usuário sem privilégio, com healthcheck), `redis` (pais e imagens, só na rede interna) e `caddy` (HTTPS). O passo a passo está em [`docs/deploy.md`](docs/deploy.md).
 
 ### Extração (GPU)
 
@@ -350,11 +402,12 @@ Todas as rotas exigem login, exceto `/api/health` e `/api/health/vivo`. A docume
 | Extração | `POST /api/document/{id}/extrair`, `GET /api/fila`, `POST /api/worker/heartbeat`, `GET /api/worker` |
 | Extração por pacote | `GET /api/extracao/lote`, `GET /api/extracao/notebook.ipynb`, `POST /api/extracao/conferir`, `POST /api/extracao/upload` |
 | Vetorização | `GET`, `POST /api/vetorizacao/colecoes`, `GET /api/vetorizacao/documentos`, `POST /api/vetorizacao/pacote`, `GET /api/vetorizacao/notebook.ipynb`, `GET /api/vetorizacao/pendentes`, `POST /api/vetorizacao/confirmar`, `POST /api/vetorizacao/conferir`, `POST /api/vetorizacao/upload`, `GET /api/vetorizacao/capacidade`, `POST /api/vetorizacao/no-site`, `POST /api/vetorizacao/graficos` |
+| RAG | `POST /api/rag/pais`, `GET /api/rag/pai/{id}`, `GET /api/rag/imagem/{caminho}`, `GET /api/rag/pagina/{pdf_id}/{n}`, `GET /api/rag/situacao`, `GET`, `POST /api/rag/chaves`, `DELETE /api/rag/chaves/{id}` (chaves: só admin) |
 | Curadoria | `GET /api/curadoria/ultima`, `POST /api/curadoria/sincronizar` |
 | Equipe | `POST /api/auth/login`, `GET`, `PATCH /api/auth/eu`, `GET`, `POST /api/equipe`, `PATCH`, `DELETE /api/equipe/{uid}` |
 | Análise de figuras | `GET /api/avaliacao-figuras/fila`, `GET /api/avaliacao-figuras/figura`, `GET /api/avaliacao-figuras/pagina`, `GET /api/avaliacao-figuras/pdf`, `PUT /api/avaliacao-figuras/minha`, `GET /api/avaliacao-figuras/todas` (só admin) |
 
-A fila e o heartbeat do worker são protegidos pelo cabeçalho `X-Worker-Token`.
+A fila e o heartbeat do worker são protegidos pelo cabeçalho `X-Worker-Token`. As de leitura do RAG (`/pais`, `/pai`, `/imagem`, `/pagina`) aceitam `X-RAG-Token` no lugar do login.
 
 O cargo `avaliador` é para quem só avalia as descrições de figura: entra nas rotas da Análise de figuras (menos `/todas`), em `PATCH /api/auth/eu` e em `POST /api/log`. Todas as outras respondem 403, inclusive as que forem criadas depois (`auth.exigir_usuario` recusa esse cargo, a não ser que a rota passe `avaliador=True`). As avaliações ficam na tabela `figure_reviews` (migração 008) e continuam lá se o documento sair do acervo.
 
@@ -382,6 +435,7 @@ No Supabase, `document.md` vai para `pdfs.markdown`, cada bloco vira uma linha d
 - **Banco e storage:** Supabase (Postgres com RLS, Auth e Storage).
 - **Front:** HTML + CSS + JavaScript puro, sem framework e sem build.
 - **Vetor:** Qdrant (collection `sb100`).
+- **Pais e imagens do RAG:** Redis 7.4, no mesmo `docker compose` do site.
 
 ## Documentação
 
