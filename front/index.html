@@ -116,6 +116,7 @@
   .rag-msg{background:var(--cinza-bg);border:1px solid var(--borda);border-radius:10px;padding:12px 14px;font-family:ui-monospace,Consolas,monospace;
     font-size:11.5px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;margin:8px 0 0;}
   .rag-chave{margin-top:10px;padding:12px 14px;border:1px solid #bfe3ca;background:var(--verde-claro);border-radius:10px;font-size:12.5px;line-height:1.6;}
+  .rag-rotas tr.rag-grupo td{background:var(--cinza-bg);font-weight:700;font-size:12px;padding:6px 8px;}
   .rag-sub{font-size:13px;font-weight:700;margin:18px 0 4px;}
   .rag-teste{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;font-size:12.5px;line-height:1.6;margin-top:10px;}
   .rag-teste img{max-width:180px;max-height:180px;border:1px solid var(--borda);border-radius:8px;background:#fff;}
@@ -1018,7 +1019,7 @@
       <div class="vet-metodos">
         <div class="vet-metodo">
           <h4>A. Numa máquina com GPU (Colab ou nuvem)</h4>
-          <div class="up-sub" style="margin-bottom:10px">A máquina não recebe chave nenhuma: leva um pacote daqui e devolve os vetores por aqui.</div>
+          <div class="up-sub" style="margin-bottom:10px">O pacote sai daqui, a máquina calcula os vetores e grava no Qdrant, e você confirma aqui.</div>
           <div class="up-passos" style="grid-template-columns:1fr 1fr">
             <div class="up-passo"><b>1. BAIXE O PACOTE</b>Os selecionados, com o texto e os metadados.
               <button class="up-btn" id="vet-btn-pacote" onclick="vetBaixarPacote()" style="margin-top:8px" disabled>Baixar pacote</button>
@@ -1026,10 +1027,13 @@
             <div class="up-passo"><b>2. BAIXE O NOTEBOOK</b>Abra no Colab com GPU, ou no Jupyter do servidor.
               <button class="up-btn sec" onclick="vetBaixarNotebook()" style="margin-top:8px">vetorizador_lote.ipynb</button></div>
             <div class="up-passo"><b>3. RODE</b>A célula 2 pede o <code>pacote_….zip</code>, a 3 pede a chave do
-              Qdrant (não fica salva em lugar nenhum) e a 4 calcula e grava direto na coleção.</div>
+              Qdrant e a 4 calcula e grava direto na coleção.
+              <button class="up-btn sec" id="qd-btn" onclick="qdVer()" style="margin-top:8px;display:none">Ver chave do Qdrant</button>
+              <div id="qd-pedir" style="font-size:11.5px;color:var(--cinza);margin-top:6px">A chave está com os admins do site. Sem ela, use o envio por zip, logo abaixo.</div></div>
             <div class="up-passo"><b>4. CONFIRME AQUI</b>Clique em <b style="display:inline;color:inherit">Atualizar</b> abaixo: o site
               confere os pontos no Qdrant e registra quem foi vetorizado.</div>
           </div>
+          <div id="qd-chave"></div>
           <div style="border:1px solid var(--borda);border-radius:10px;padding:12px 14px">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
               <b style="font-size:13px">Gravados pela GPU, aguardando confirmação</b>
@@ -1060,10 +1064,11 @@
 
     <div class="up-card" id="rag-card">
       <h3>4. API de recuperação</h3>
-      <div class="up-sub">Para enviar a quem vai fazer a recuperação. A busca continua no Qdrant e devolve trechos; esta API
-        devolve, a partir do trecho, a seção inteira do artigo e a imagem da figura, do gráfico ou da página. Só leitura.</div>
+      <div class="up-sub">Para quem vai buscar nos artigos. O <b>Qdrant</b> encontra os trechos; o <b>Redis</b> devolve a seção
+        do artigo de onde o trecho saiu e a imagem da figura, do gráfico ou da página. A mesma chave abre os dois, só para leitura.</div>
+      <div class="rag-st" id="rag-st-qd" style="margin-bottom:4px"><span class="rag-ponto"></span>Consultando o Qdrant…</div>
       <div class="rag-st" id="rag-st"><span class="rag-ponto"></span>Consultando o Redis…</div>
-      <div style="overflow-x:auto"><table class="rag-rotas"><thead><tr><th>O que devolve</th><th>Endereço</th><th>De onde vem o valor</th></tr></thead>
+      <div style="overflow-x:auto"><table class="rag-rotas"><thead><tr><th>O que devolve</th><th>Endereço</th><th>O que mandar</th></tr></thead>
         <tbody id="rag-rotas"></tbody></table></div>
       <div class="up-acoes" style="margin-top:12px">
         <button class="up-btn sec" id="rag-btn-teste" onclick="ragTestar()">Testar agora</button>
@@ -2135,27 +2140,75 @@ function irVetorizacao(pre){ if(_soAvaliacao()) return;
   vetCapacidade();
   ragAbrir();
 }
+/* ── chave do Qdrant, para o notebook ──
+   Grava e apaga em qualquer coleção: só admin vê, cada vez fica no histórico, e
+   some ao sair da aba. Quem só busca usa a chave do bloco 4. */
+function qdFechar(){
+  el("qd-chave").innerHTML="";
+  el("qd-btn").style.display=(CARGO==="admin")?"inline-flex":"none";
+  el("qd-pedir").style.display=(CARGO==="admin")?"none":"block";
+}
+async function qdVer(){
+  var b=el("qd-btn"); b.disabled=true;
+  try{
+    var r=await apiFetch(API+"/vetorizacao/qdrant/chave",{method:"POST"}), j=await r.json();
+    if(!r.ok) throw new Error(j.detail||("HTTP "+r.status));
+    el("qd-chave").innerHTML='<div class="rag-chave" style="margin:0 0 12px">'+
+      'Endereço: <code>'+esc(j.url)+'</code><br>Chave: <code id="qd-valor">'+esc(j.chave)+'</code> '+
+      '<button class="up-btn sec" style="margin:0 4px;padding:4px 10px" onclick="_ragCopiar(el(\'qd-valor\').textContent,this)">Copiar chave</button>'+
+      '<button class="up-btn sec" style="padding:4px 10px" onclick="qdFechar()">Esconder</button>'+
+      '<br>No Colab, guarde nos <b>Secrets</b> com o nome <code>QDRANT_API_KEY</code>, ou cole quando a célula 3 pedir. '+
+      'O endereço já vai no pacote.<br><b>Esta chave grava e apaga em todas as coleções.</b> Para quem só vai buscar, gere uma chave no bloco 4.</div>';
+  }catch(e){ alert("Não deu para ler a chave: "+e.message); }
+  b.disabled=false;
+}
 /* ── API de recuperação ──
-   Mostra as rotas /api/rag/* (api/redis_rag.py) do jeito que se manda para outra
-   pessoa. A chave nova fica só nesta tela, até sair dela. */
+   Mostra as rotas /api/qdrant/* (só leitura, api/vetorizacao.py) e /api/rag/*
+   (api/redis_rag.py) do jeito que se manda para outra pessoa. A chave nova fica
+   só nesta tela, até sair dela. */
 var RAG_SITE="https://sb100extracao.optin.com.br", RAG_EX={}, RAG_CHAVE="";
 /* por IP (ZeroTier) ou localhost o endereço não serve para quem está fora */
-function _ragBase(){ return (/^(localhost|[\d.]+|\[.*\])$/.test(location.hostname)?RAG_SITE:location.origin)+"/api/rag"; }
+function _ragSite(){ return /^(localhost|[\d.]+|\[.*\])$/.test(location.hostname)?RAG_SITE:location.origin; }
+function _ragBase(){ return _ragSite()+"/api/rag"; }
+function _ragCol(){ return VET_COLS.filter(function(c){ return c.nome===VET_COL&&c.compativel; })[0]||null; }
 function ragAbrir(){
   RAG_CHAVE=""; RAG_EX={};
   el("rag-nova").innerHTML=""; el("rag-teste").innerHTML=""; el("rag-nome").value="";
   el("rag-chaves").style.display=(CARGO==="admin")?"block":"none";
-  ragRotas(); ragMensagem(); ragSituacao();
+  qdFechar(); ragRotas(); ragMensagem(); ragSituacao();
   if(CARGO==="admin") ragListar();
 }
+/* as que os scripts de antes criaram: o ponto só tem o texto e os metadados */
+function _ragAntiga(c){ return !(c.info||{}).criada_em; }
 function ragRotas(){
-  var b=_ragBase();
-  var ls=[["Seções inteiras, com tabelas e figuras, até 200 de uma vez","POST",b+"/pais",'<code>pai_id</code> do trecho, em <code>{"ids": [...]}</code>'],
-          ["Uma seção só","GET",b+"/pai/{pai_id}","<code>pai_id</code> do trecho"],
-          ["Imagem de uma figura ou gráfico","GET",b+"/imagem/{figura}","<code>figura</code> do trecho"],
-          ["Imagem da página inteira","GET",b+"/pagina/{pdf_id}/{pagina_pdf}","<code>pdf_id</code> e <code>pagina_pdf</code> do trecho"]];
-  el("rag-rotas").innerHTML=ls.map(function(l){
-    return "<tr><td>"+l[0]+"</td><td><b>"+l[1]+"</b> <code>"+esc(l[2])+"</code></td><td>"+l[3]+"</td></tr>"; }).join("");
+  var b=_ragBase(), q=_ragSite()+"/api/qdrant", c=_ragCol(), nome=c?c.nome:"{colecao}";
+  var g=function(t){ return '<tr class="rag-grupo"><td colspan="3">'+t+'</td></tr>'; };
+  var l=function(x){ return "<tr><td>"+x[0]+"</td><td><b>"+x[1]+"</b> <code>"+esc(x[2])+"</code></td><td>"+x[3]+"</td></tr>"; };
+  el("rag-rotas").innerHTML=
+    g("Qdrant: encontrar os trechos")+
+    l(["Endereço para o <code>qdrant-client</code>","URL",q,"a chave em <code>api_key</code>"])+
+    l(["Os trechos mais próximos da pergunta","POST",q+"/collections/"+nome+"/points/query","a pergunta em vetor, pelos mesmos modelos (veja a mensagem)"])+
+    l(["Trechos por filtro, sem pergunta","POST",q+"/collections/"+nome+"/points/scroll","<code>filter</code>, por exemplo pelo <code>pdf_id</code>"])+
+    l(["As coleções que existem","GET",q+"/collections","nada"])+
+    g("Redis: a seção e as imagens do trecho encontrado")+
+    l(["Seções do artigo de onde os trechos saíram, com tabelas e figuras; até 200 por vez","POST",b+"/pais",'<code>pai_id</code> dos trechos, em <code>{"ids": [...]}</code>'])+
+    l(["Uma seção só, em texto (até 4.400 caracteres; a muito longa vem em partes)","GET",b+"/pai/{pai_id}","<code>pai_id</code> do trecho"])+
+    l(["Imagem de uma figura ou gráfico","GET",b+"/imagem/{figura}","<code>figura</code> do trecho"])+
+    l(["Imagem da página inteira","GET",b+"/pagina/{pdf_id}/{pagina_pdf}","<code>pdf_id</code> e <code>pagina_pdf</code> do trecho"]);
+}
+/* chamada quando a lista de coleções chega e quando a coleção muda */
+function ragColecao(erro){
+  var c=_ragCol(), n=function(x){ return (x||0).toLocaleString("pt-BR"); };
+  el("rag-st-qd").innerHTML = erro
+    ? '<span class="rag-ponto fora"></span><b>Qdrant fora do ar</b><span style="color:var(--cinza)">'+esc(erro)+'</span>'
+    : '<span class="rag-ponto ok"></span><b>Qdrant no ar</b><span style="color:var(--cinza)">'+n(VET_COLS.length)+' coleções'+
+      (c?'. Aqui vale a escolhida no passo 1: <b>'+esc(c.nome)+'</b>, '+n(c.pontos)+' trechos'+(_ragAntiga(c)?'. É das antigas: os trechos não levam à seção nem à imagem':(c.info||{}).pais?', com pai e filho':', sem pai e filho: leva à imagem, não à seção'):'')+'</span>';
+  ragRotas(); ragMensagem(); _ragPodeTestar();
+}
+function _ragPodeTestar(){
+  var c=_ragCol(), b=el("rag-btn-teste");
+  b.disabled=!((c&&c.pontos)||RAG_EX.pai_id||RAG_EX.imagem);
+  b.title=b.disabled?"Ainda não há trecho, seção nem imagem para testar":"";
 }
 async function ragSituacao(){
   var d=el("rag-st"), n=function(x){ return (x||0).toLocaleString("pt-BR"); };
@@ -2169,39 +2222,58 @@ async function ragSituacao(){
   }catch(e){
     d.innerHTML='<span class="rag-ponto fora"></span><b>Redis fora do ar</b><span style="color:var(--cinza)">'+esc(e.message)+'</span>';
   }
-  el("rag-btn-teste").disabled=!(RAG_EX.pai_id||RAG_EX.imagem);
-  el("rag-btn-teste").title=el("rag-btn-teste").disabled?"Ainda não há seção nem imagem no Redis":"";
-  ragMensagem();
+  _ragPodeTestar(); ragMensagem();
 }
 function ragTexto(){
-  var b=_ragBase(), ch=RAG_CHAVE||"COLE_A_CHAVE_AQUI";
+  var s=_ragSite(), b=_ragBase(), ch=RAG_CHAVE||"COLE_A_CHAVE_AQUI", c=_ragCol(), i=(c&&c.info)||{};
+  var col=c?c.nome:"NOME_DA_COLECAO";
+  var denso=i.modelo_denso||"Qwen/Qwen3-Embedding-0.6B";
+  var esp=i.modelo_esparso||"opensearch-project/opensearch-neural-sparse-encoding-doc-v2-distill";
   var t=["API de recuperação do SB100 (só leitura)","",
-    "Endereço: "+b,
-    "Em todo pedido, mande o cabeçalho  X-RAG-Token: "+ch,"",
-    "A busca continua no Qdrant. Com o payload de cada trecho encontrado:",
-    "  pai_id               seção inteira do artigo de onde o trecho saiu (coleções com pai e filho)",
-    "  figura               imagem da figura ou do gráfico (trechos com tipo = figura)",
-    "  pdf_id + pagina_pdf  imagem da página inteira","",
-    "Python:","",
+    "Chave, a mesma para os dois: "+ch,
+    "  Qdrant, encontra os trechos:         "+s+"/api/qdrant   (chave no cabeçalho api-key)",
+    "  Redis, seção e imagens do trecho:    "+b+"   (chave no cabeçalho X-RAG-Token)","",
+    "Coleção: "+col+(c?" ("+c.pontos.toLocaleString("pt-BR")+" trechos"+(_ragAntiga(c)?", coleção antiga: os trechos não têm pai_id, pdf_id nem figura, e a parte do Redis não se aplica)"
+        :i.pais?", com pai e filho)":", sem pai e filho: os trechos não têm pai_id)"):"")+
+      ". Para ver as outras: qdrant.get_collections()",
+    "Cada trecho tem dois vetores. A pergunta precisa passar pelos mesmos modelos:",
+    "  vetor_denso     "+denso,
+    "  vetor_esparso   "+esp,"",
+    "--- Python ---","",
+    '# pip install qdrant-client "sentence-transformers>=5" requests',
     "import requests",
-    'API = "'+b+'"',
-    'H = {"X-RAG-Token": "'+ch+'"}',"",
-    "# trechos = payloads devolvidos pelo Qdrant",
+    "from qdrant_client import QdrantClient, models as m",
+    "from sentence_transformers import SentenceTransformer, SparseEncoder","",
+    'SITE, CHAVE, COLECAO = "'+s+'", "'+ch+'", "'+col+'"',
+    'qdrant = QdrantClient(url=f"{SITE}/api/qdrant", port=443, api_key=CHAVE, timeout=60, check_compatibility=False)',
+    'denso = SentenceTransformer("'+denso+'")',
+    'esparso = SparseEncoder("'+esp+'")',"",
+    "# 1. Qdrant: os 5 trechos mais próximos da pergunta (busca híbrida)",
+    'pergunta = "Qual dose de nitrogênio aumenta a produção de laranja?"',
+    "d = denso.encode_query(pergunta).tolist()",
+    "e = esparso.encode_query(pergunta).coalesce()",
+    "e = m.SparseVector(indices=e.indices()[0].tolist(), values=e.values().tolist())",
+    "achados = qdrant.query_points(COLECAO, limit=5, query=m.FusionQuery(fusion=m.Fusion.RRF), prefetch=[",
+    '    m.Prefetch(query=d, using="vetor_denso", limit=50),',
+    '    m.Prefetch(query=e, using="vetor_esparso", limit=50)]).points',
+    "trechos = [p.payload for p in achados]   # content, titulo, autores, ano, pagina_pdf, tipo...","",
+    "# 2. Redis: a seção do artigo e as imagens de cada trecho",
+    'H = {"X-RAG-Token": CHAVE}',
     'ids = list({t["pai_id"] for t in trechos if t.get("pai_id")})',
-    'pais = requests.post(f"{API}/pais", headers=H, json={"ids": ids}).json()["pais"]',
-    "",
+    'pais = requests.post(f"{SITE}/api/rag/pais", headers=H, json={"ids": ids}).json()["pais"]',
     "for t in trechos:",
-    '    secao = pais.get(t.get("pai_id"))   # texto, secao, documento, paginas, tabelas, figuras',
-    "    # as imagens chegam em bytes (JPEG ou PNG)",
-    '    pagina = requests.get(f"{API}/pagina/{t[\'pdf_id\']}/{t[\'pagina_pdf\']}", headers=H).content',
+    '    print(t.get("titulo"), "| página", t.get("pagina_pdf"), "|", t["content"][:80])',
+    '    secao = pais.get(t.get("pai_id"))   # texto, secao, documento, paginas, tabelas, figuras; None sem pai e filho',
+    "    # imagens em bytes (JPEG ou PNG)",
+    '    if t.get("pdf_id"):',
+    '        pagina = requests.get(f"{SITE}/api/rag/pagina/{t[\'pdf_id\']}/{t[\'pagina_pdf\']}", headers=H).content',
     '    if t.get("figura"):',
-    '        figura = requests.get(f"{API}/imagem/{t[\'figura\']}", headers=H).content'];
-  if(RAG_EX.pai_id||RAG_EX.imagem){
-    t.push("","Para testar agora, com valores que existem:","");
-    if(RAG_EX.pai_id) t.push('curl -H "X-RAG-Token: '+ch+'" "'+b+"/pai/"+RAG_EX.pai_id+'"');
-    if(RAG_EX.imagem) t.push('curl -H "X-RAG-Token: '+ch+'" -o figura.jpg "'+b+"/imagem/"+encodeURI(RAG_EX.imagem)+'"');
-    if(RAG_EX.pdf_id) t.push('curl -H "X-RAG-Token: '+ch+'" -o pagina.jpg "'+b+"/pagina/"+RAG_EX.pdf_id+"/"+RAG_EX.pagina+'"');
-  }
+    '        figura = requests.get(f"{SITE}/api/rag/imagem/{t[\'figura\']}", headers=H).content',"",
+    "--- Para testar a chave, no terminal ---","",
+    'curl -H "api-key: '+ch+'" "'+s+'/api/qdrant/collections"'];
+  if(RAG_EX.imagem) t.push('curl -H "X-RAG-Token: '+ch+'" -o figura.jpg "'+b+"/imagem/"+encodeURI(RAG_EX.imagem)+'"');
+  if(RAG_EX.pdf_id) t.push('curl -H "X-RAG-Token: '+ch+'" -o pagina.jpg "'+b+"/pagina/"+RAG_EX.pdf_id+"/"+RAG_EX.pagina+'"');
+  if(RAG_EX.pai_id) t.push('curl -H "X-RAG-Token: '+ch+'" "'+b+"/pai/"+RAG_EX.pai_id+'"');
   return t.join("\n");
 }
 function ragMensagem(){
@@ -2254,26 +2326,34 @@ async function ragRevogar(b){
   }catch(e){ alert("Não revogou: "+e.message); }
   ragListar();
 }
-/* com o login de quem está na tela: prova que o Redis responde, sem gastar chave */
+/* com o login de quem está na tela: prova que os dois respondem, sem gastar chave */
 async function ragTestar(){
-  var d=el("rag-teste"), b=el("rag-btn-teste"), partes=[], img="";
+  var d=el("rag-teste"), b=el("rag-btn-teste"), partes=[], img="", c=_ragCol();
+  var ler=async function(url, o){
+    var t0=performance.now(), r=await apiFetch(url,o);
+    if(!r.ok){ var m="HTTP "+r.status; try{ m=(await r.json()).detail||m; }catch(_){} throw new Error(m); }
+    return {r:r, ms:function(){ return Math.round(performance.now()-t0); }};
+  };
+  var tenta=async function(nome, f){ try{ partes.push(await f()); }catch(e){ partes.push('<span style="color:#b42318"><b>'+nome+'</b> falhou: '+esc(e.message)+'</span>'); } };
   b.disabled=true; d.innerHTML='<div class="rag-teste">Testando…</div>';
-  try{
-    if(RAG_EX.pai_id){
-      var t0=performance.now(), r=await apiFetch(API+"/rag/pai/"+RAG_EX.pai_id), j=await r.json();
-      if(!r.ok) throw new Error(j.detail||("HTTP "+r.status));
-      partes.push("<b>Seção</b> em "+Math.round(performance.now()-t0)+" ms: "+esc(j.secao||"(sem título)")+", de "+esc(j.documento||j.arquivo||"")+
-        '<br><span style="color:var(--cinza)">'+esc((j.texto||"").slice(0,220))+"…</span>");
-    }
-    if(RAG_EX.imagem){
-      var t1=performance.now(), q=await apiFetch(API+"/rag/imagem/"+encodeURI(RAG_EX.imagem));
-      if(!q.ok) throw new Error("imagem: HTTP "+q.status);
-      var x=await q.blob(), ms=Math.round(performance.now()-t1);
-      partes.push("<b>Imagem</b> em "+ms+" ms: "+Math.round(x.size/1024)+" KB, veio do "+esc(q.headers.get("X-Origem")||"?")+"<br><code>"+esc(RAG_EX.imagem)+"</code>");
-      img='<img alt="figura de exemplo" src="'+URL.createObjectURL(x)+'">';
-    }
-    d.innerHTML='<div class="rag-teste">'+img+"<div>"+partes.join("<br><br>")+"</div></div>";
-  }catch(e){ d.innerHTML='<div class="rag-teste" style="color:#b42318">Falhou: '+esc(e.message)+"</div>"; }
+  if(c&&c.pontos) await tenta("Qdrant", async function(){
+    var x=await ler(API+"/qdrant/collections/"+encodeURIComponent(c.nome)+"/points/scroll",{method:"POST",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify({limit:1,with_payload:true})});
+    var p=(await x.r.json()).result.points[0].payload;
+    return "<b>Qdrant, um trecho</b> em "+x.ms()+" ms: "+esc(p.titulo||p.file||"")+(p.pagina_pdf?", página "+esc(p.pagina_pdf):"")+
+      '<br><span style="color:var(--cinza)">'+esc((p.content||"").slice(0,220))+"…</span>";
+  });
+  if(RAG_EX.pai_id) await tenta("Redis, seção", async function(){
+    var x=await ler(API+"/rag/pai/"+RAG_EX.pai_id), j=await x.r.json();
+    return "<b>Redis, uma seção</b> em "+x.ms()+" ms: "+esc(j.secao||"(sem título)")+", de "+esc(j.documento||j.arquivo||"")+
+      '<br><span style="color:var(--cinza)">'+esc((j.texto||"").slice(0,220))+"…</span>";
+  });
+  if(RAG_EX.imagem) await tenta("Redis, imagem", async function(){
+    var x=await ler(API+"/rag/imagem/"+encodeURI(RAG_EX.imagem)), g=await x.r.blob(), ms=x.ms();
+    img='<img alt="figura de exemplo" src="'+URL.createObjectURL(g)+'">';
+    return "<b>Redis, uma imagem</b> em "+ms+" ms: "+Math.round(g.size/1024)+" KB, veio do "+esc(x.r.headers.get("X-Origem")||"?")+"<br><code>"+esc(RAG_EX.imagem)+"</code>";
+  });
+  d.innerHTML='<div class="rag-teste">'+img+"<div>"+partes.join("<br><br>")+"</div></div>";
   b.disabled=false;
 }
 async function vetCarregarColecoes(escolher){
@@ -2294,12 +2374,14 @@ async function vetCarregarColecoes(escolher){
         esc(c.nome)+' ('+c.pontos.toLocaleString("pt-BR")+' pontos)'+(c.teste?' [teste]':'')+(c.compativel?'':' (incompatível)')+'</option>';
     }).join("");
     VET_COL=alvo;
+    ragColecao();
     await vetCarregarDocs();
-  }catch(e){ sel.innerHTML='<option>Qdrant indisponível</option>'; el("vet-docs").innerHTML='<div class="md-vazio">'+esc(e.message)+'</div>'; }
+  }catch(e){ if(!VET_COLS.length) ragColecao(e.message); sel.innerHTML='<option>Qdrant indisponível</option>'; el("vet-docs").innerHTML='<div class="md-vazio">'+esc(e.message)+'</div>'; }
 }
 function vetTrocarColecao(){
   VET_COL=el("vet-col").value; VET_SEL.clear();
   try{ localStorage.setItem("sb100_vet_col", VET_COL); }catch(_){}
+  el("rag-teste").innerHTML=""; ragColecao();
   vetCarregarDocs();
 }
 /* o formulário de coleção nova fica escondido; o + abre e fecha */
@@ -3623,7 +3705,8 @@ var EV_ROTULO = {
   pdf_ingerido:       ["PDF adicionado",        "#166534", "#dcfce7"],
   pdf_removido:       ["PDF removido",          "#991b1b", "#fee2e2"],
   chave_rag_criada:   ["gerou chave da API",    "#1e40af", "#dbeafe"],
-  chave_rag_revogada: ["revogou chave da API",  "#7c2d12", "#ffedd5"]
+  chave_rag_revogada: ["revogou chave da API",  "#7c2d12", "#ffedd5"],
+  chave_qdrant_vista: ["viu a chave do Qdrant", "#7c2d12", "#ffedd5"]
 };
 async function anotar(evento, alvo, detalhe){
   try{

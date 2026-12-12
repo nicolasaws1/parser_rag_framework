@@ -118,15 +118,16 @@ def exigir_worker_ou_usuario(pedido: Request, sb) -> None:
 
 
 def exigir_rag_ou_usuario(pedido: Request, sb) -> None:
-    """Leitura de pais e imagens: quem recupera manda `X-RAG-Token`, com a chave
-    que um admin gerou na aba Vetorização; a equipe usa o login. A chave só abre
-    as rotas que chamam esta função, todas de leitura."""
-    chave = (pedido.headers.get("X-RAG-Token") or "").strip()
+    """Leitura de trechos, pais e imagens: quem recupera manda a chave que um
+    admin gerou na aba Vetorização, em `X-RAG-Token` ou em `api-key` (que é o que
+    o qdrant-client manda); a equipe usa o login. A chave só abre as rotas que
+    chamam esta função, todas de leitura."""
+    chave = (pedido.headers.get("X-RAG-Token") or pedido.headers.get("api-key") or "").strip()
     if chave:
         from api import redis_rag
         if redis_rag.chave_valida(chave):
             return
-        raise HTTPException(401, "chave de acesso inválida ou revogada (X-RAG-Token)")
+        raise HTTPException(401, "chave de acesso inválida ou revogada")
     exigir_usuario(pedido, sb)
 
 

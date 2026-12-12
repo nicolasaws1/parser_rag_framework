@@ -40,7 +40,7 @@ from typing import Any
 
 import httpx
 
-from api import chunker, graficos, redis_rag
+from api import chunker, extracao, graficos, redis_rag
 
 MODELO_DENSO = "Qwen/Qwen3-Embedding-0.6B"
 MODELO_ESPARSO = "opensearch-project/opensearch-neural-sparse-encoding-doc-v2-distill"
@@ -73,6 +73,62 @@ def _req(metodo: str, caminho: str, **kw) -> dict:
     if r.status_code >= 400:
         raise RuntimeError(f"Qdrant {r.status_code}: {r.text[:200]}")
     return r.json()
+
+
+# Leitura para quem está fora. O Qdrant daqui tem uma chave só, que lê, grava e
+# apaga qualquer coleção: ela não sai do site. Quem recupera entra com a chave do
+# site e alcança apenas o que está nesta lista. O que não está é recusado,
+# inclusive rota que uma versão nova do Qdrant venha a ter.
+_COLECAO = r"collections/[A-Za-z0-9_-]{1,255}"
+LEITURA = {"GET": re.compile(rf"(collections)?|{_COLECAO}(/exists|/points/[0-9a-fA-F-]{{1,36}})?"),
+           "POST": re.compile(rf"{_COLECAO}/(facet|points(/scroll|/count|/(query|search)(/batch|/groups)?)?)")}
+LEITURA_MAX = 1000
+_leitor = httpx.Client(timeout=60)       # conexão reaproveitada: a busca não paga o TLS toda vez
+
+
+def _maior_pedido(x) -> int:
+    """O maior `limit`, `group_size` ou lista de `ids`, em qualquer nível da consulta."""
+    if isinstance(x, list):
+        return max((_maior_pedido(v) for v in x if isinstance(v, (dict, list))), default=0)
+    if not isinstance(x, dict):
+        return 0
+    return max([v for k, v in x.items() if k in ("limit", "group_size") and isinstance(v, int)]
+               + [len(v) for k, v in x.items() if k == "ids" and isinstance(v, list)]
+               + [_maior_pedido(v) for v in x.values()], default=0)
+
+
+def ler(metodo: str, caminho: str, corpo: dict | None = None,
+        params: dict | None = None) -> tuple[int, bytes]:
+    """Repassa uma consulta ao Qdrant e devolve (status, JSON em bytes)."""
+    caminho = caminho.strip("/")
+    if metodo not in LEITURA or not LEITURA[metodo].fullmatch(caminho):
+        raise PermissionError(f"{metodo} /{caminho}: por aqui o Qdrant é só leitura")
+    if _maior_pedido(corpo) > LEITURA_MAX:
+        raise ValueError(f"no máximo {LEITURA_MAX} pontos por pedido; use o offset para continuar")
+    url, h = _qd()
+    params = {k: v for k, v in (params or {}).items() if k in ("timeout", "consistency")}
+    try:
+        r = _leitor.request(metodo, f"{url}/{caminho}", headers=h, params=params,
+                            json=(corpo or {}) if metodo == "POST" else None)
+    except httpx.HTTPError as e:
+        raise RuntimeError(f"sem resposta ({type(e).__name__})")
+    if r.status_code in (401, 403) or r.status_code >= 500:
+        raise RuntimeError(f"Qdrant {r.status_code}")      # a chave do site, não a de quem pediu
+    if metodo == "GET" and r.status_code == 200 and re.fullmatch(_COLECAO, caminho):
+        j = r.json()             # quem criou e quem editou são e-mails da equipe
+        meta = (j["result"].get("config") or {}).get("metadata") or {}
+        for k in ("criada_por", "descricao_editada_por"):
+            meta.pop(k, None)
+        return 200, json.dumps(j, ensure_ascii=False).encode()
+    return r.status_code, r.content
+
+
+def acesso_direto() -> dict:
+    """Endereço e chave do Qdrant, para o notebook que grava os vetores."""
+    url, h = _qd()
+    if not h["api-key"]:
+        raise RuntimeError("QDRANT_API_KEY não está no .env")
+    return {"url": url, "chave": h["api-key"]}
 
 
 def compativel(info: dict) -> tuple[bool, str]:
@@ -332,10 +388,12 @@ def paginas_do_documento(sb, pdf_id: str) -> tuple[list[dict], str]:
     A curadoria corrige o texto na tela de Analisar; vetorizar a extração crua
     jogaria fora essa correção. Devolve também de onde veio o texto.
     """
+    # com .order: sem ele, cada página de 1.000 linhas pode vir numa ordem, e documento
+    # grande (Boletim 100, 5.074 blocos) volta com blocos repetidos e outros faltando
     bl, off = [], 0
     while True:
         lote = (sb.table("page_blocks").select("page_number,block_type,markdown_text,bbox,layout")
-                .eq("pdf_id", pdf_id).range(off, off + 999).execute().data)
+                .eq("pdf_id", pdf_id).order("id").range(off, off + 999).execute().data)
         if not lote:
             break
         bl += lote
@@ -353,12 +411,12 @@ def paginas_do_documento(sb, pdf_id: str) -> tuple[list[dict], str]:
     try:
         ed = (sb.table("document_edits").select("layout").eq("pdf_id", pdf_id)
               .execute().data)
-        for pg in ((ed[0].get("layout") if ed else None) or []):
-            if isinstance(pg, dict) and pg.get("n") is not None and pg.get("blocos") is not None:
-                por_pag[pg["n"]] = pg["blocos"]
-                origem = "edicao"
     except Exception:
-        pass
+        ed = []
+    for pg in ((ed[0].get("layout") if ed else None) or []):
+        if isinstance(pg, dict) and pg.get("n") is not None and pg.get("blocos") is not None:
+            por_pag[pg["n"]] = extracao.blocos_da_edicao(sb, pdf_id, pg["blocos"])
+            origem = "edicao"
     return [{"n": n, "blocos": v} for n, v in sorted(por_pag.items())], origem
 
 

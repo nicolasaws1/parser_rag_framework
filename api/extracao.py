@@ -269,33 +269,15 @@ def ingerir_um(sb, pasta: Path, slug: str, pdf_id: str, avisar=_nada,
     Os recortes de figura do extrator (`figures/`) sobem para
     `images/<slug>/figuras/`, e o bloco passa a apontar para eles.
     `recortes_no_bucket` são os que o notebook já subiu direto.
+
+    A ordem importa, porque a rede cai e o servidor reinicia no meio: as páginas
+    sobem antes de o banco mudar; o documento deixa de ser "extraído" antes de
+    perder o conteúdo antigo e só volta a ser depois do último bloco. Parou no
+    meio, ele volta para a fila, em vez de ficar "extraído" e vazio.
     """
     lay = json.loads((pasta / slug / "layout.json").read_text(encoding="utf-8"))
-    recortes = set(recortes_no_bucket or ())
-    locais = sorted((pasta / slug / "figures").glob("*.jpg"))
-    for k, f in enumerate(locais, 1):
-        avisar(etapa="recortes de figura", feito=k, total=len(locais))
-        sb.storage.from_("images").upload(
-            f"{slug}/figuras/{f.name}", f.read_bytes(),
-            {"content-type": "image/jpeg", "upsert": "true"})
-        recortes.add(f.name)
-    n_recortes = usar_recortes(lay, slug, recortes)
     md = (pasta / slug / "document.md").read_text(encoding="utf-8")
     paginas = lay.get("paginas", [])
-    agora = datetime.now().isoformat(timespec="seconds")
-
-    sb.table("pdfs").update({
-        "markdown": limpar(md),
-        "total_pages": lay.get("n_paginas"),
-        "extracted": True, "extracted_at": agora,
-        "extraction_time_ms": int(round((lay.get("tempo_s") or 0) * 1000)) or None,
-        # o extrator híbrido diz qual layout o Docling usou (heron ou rt-doclayout)
-        "pipeline": str(lay.get("pipeline") or PIPELINE)[:200],
-    }).eq("id", pdf_id).execute()
-
-    # re-extração não pode acumular
-    sb.table("page_blocks").delete().eq("pdf_id", pdf_id).execute()
-    sb.table("page_images").delete().eq("pdf_id", pdf_id).execute()
 
     imgs = []
     for k, pg in enumerate(paginas, 1):
@@ -309,6 +291,25 @@ def ingerir_um(sb, pasta: Path, slug: str, pdf_id: str, avisar=_nada,
         imgs.append({"pdf_id": pdf_id, "page_number": pg["n"], "image_file": remoto,
                      "route": pg.get("rota"), "page_type": pg.get("tipo"),
                      "width": pg.get("w"), "height": pg.get("h")})
+
+    # antes dos recortes: o nome deles é o do bloco, e o novo p3-b2.jpg pode cair
+    # por cima do de outra figura da extração antiga
+    sb.table("pdfs").update({"extracted": False}).eq("id", pdf_id).execute()
+
+    recortes = set(recortes_no_bucket or ())
+    locais = sorted((pasta / slug / "figures").glob("*.jpg"))
+    for k, f in enumerate(locais, 1):
+        avisar(etapa="recortes de figura", feito=k, total=len(locais))
+        sb.storage.from_("images").upload(
+            f"{slug}/figuras/{f.name}", f.read_bytes(),
+            {"content-type": "image/jpeg", "upsert": "true"})
+        recortes.add(f.name)
+    n_recortes = usar_recortes(lay, slug, recortes)
+
+    # re-extração não pode acumular
+    sb.table("page_blocks").delete().eq("pdf_id", pdf_id).execute()
+    sb.table("page_images").delete().eq("pdf_id", pdf_id).execute()
+
     for i in range(0, len(imgs), 500):
         sb.table("page_images").insert(imgs[i:i + 500]).execute()
 
@@ -321,6 +322,16 @@ def ingerir_um(sb, pasta: Path, slug: str, pdf_id: str, avisar=_nada,
     avisar(etapa="blocos de texto", feito=0, total=len(blocos))
     for i in range(0, len(blocos), 500):
         sb.table("page_blocks").insert(blocos[i:i + 500]).execute()
+
+    # por último: só agora o documento está inteiro
+    sb.table("pdfs").update({
+        "markdown": limpar(md),
+        "total_pages": lay.get("n_paginas"),
+        "extracted": True, "extracted_at": datetime.now().isoformat(timespec="seconds"),
+        "extraction_time_ms": int(round((lay.get("tempo_s") or 0) * 1000)) or None,
+        # o extrator híbrido diz qual layout o Docling usou (heron ou rt-doclayout)
+        "pipeline": str(lay.get("pipeline") or PIPELINE)[:200],
+    }).eq("id", pdf_id).execute()
 
     return {"paginas": len(imgs), "blocos": len(blocos),
             "recortes_do_extrator": n_recortes}
@@ -353,6 +364,30 @@ def prefixo_do_documento(sb, pdf_id: str) -> str | None:
     if not r or not r[0].get("image_file"):
         return None
     return r[0]["image_file"].split("/")[0]
+
+
+def recorte_no_bucket(fig: str, prefixo: str | None) -> str:
+    """O caminho do recorte no bucket. Edição antiga guarda o do extrator:
+    `figures/p3-b0.jpg` é `<prefixo>/figuras/p3-b0.jpg`."""
+    fig = fig.lstrip("/")
+    if prefixo and fig.startswith("figures/"):
+        return f"{prefixo}/figuras/{fig.split('/', 1)[1]}"
+    return fig
+
+
+def blocos_da_edicao(sb, pdf_id: str, blocos: list) -> list:
+    """Os blocos de uma página editada, com o recorte no caminho do bucket e sem
+    `fig_url`: a tela manda de volta a URL assinada que recebeu, e ela vence."""
+    prefixo, fora = None, []
+    for b in blocos:
+        if isinstance(b, dict) and (b.get("fig") or "fig_url" in b):
+            b = {k: v for k, v in b.items() if k != "fig_url"}
+            if b.get("fig"):
+                if prefixo is None and b["fig"].lstrip("/").startswith("figures/"):
+                    prefixo = prefixo_do_documento(sb, pdf_id)
+                b["fig"] = recorte_no_bucket(b["fig"], prefixo)
+        fora.append(b)
+    return fora
 
 
 def recortar(pagina: fitz.Page, bbox: list[float]) -> bytes:

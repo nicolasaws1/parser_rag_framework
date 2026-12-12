@@ -54,7 +54,7 @@ def todos(tabela: str, colunas: str, **filtros) -> list[dict]:
         q = sb.table(tabela).select(colunas)
         for k, v in filtros.items():
             q = q.eq(k, v)
-        lote = q.range(off, off + 999).execute().data
+        lote = q.order("id").range(off, off + 999).execute().data
         if not lote:
             return fora
         fora += lote

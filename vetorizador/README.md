@@ -79,7 +79,8 @@ baixe um pacote dela. Ver "Pai e filho, e o Redis" no README da raiz.
 1. Aba **Vetorização**: escolha a coleção, marque os documentos (o filtro padrão
    já mostra só os que faltam nela) e clique em **Baixar pacote**. Até 200 por pacote.
 2. Baixe o `vetorizador_lote.ipynb` no mesmo lugar e abra no Colab com GPU.
-3. Célula 2: envie o `pacote_….zip`. Célula 3: a chave do Qdrant e, se quiser,
+3. Célula 2: envie o `pacote_….zip`. Célula 3: a chave do Qdrant (um admin a vê
+   no site, aba Vetorização, passo 3, **Ver chave do Qdrant**) e, se quiser,
    outra coleção em `COLECAO` (vazio usa a escolhida no site). Célula 4: calcula
    e grava.
 4. Volte à aba, clique em **Atualizar** no quadro "Gravados pela GPU, aguardando

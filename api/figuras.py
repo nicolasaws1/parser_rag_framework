@@ -28,6 +28,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
+from api import extracao
+
 TIPOS_FIGURA = ("grafico", "foto")
 
 # (id, rótulo, padrão). A ordem só desempata quando dois padrões começam no
@@ -116,7 +118,7 @@ def _tudo(sb, tabela: str, colunas: str, **filtros) -> list[dict]:
         q = sb.table(tabela).select(colunas)
         for k, v in filtros.items():
             q = q.in_(k, v) if isinstance(v, (list, tuple)) else q.eq(k, v)
-        lote = q.range(off, off + 999).execute().data
+        lote = q.order("id").range(off, off + 999).execute().data
         if not lote:
             return fora
         fora += lote
@@ -138,15 +140,16 @@ def listar(sb, usar_cache: bool = True) -> list[dict]:
                    block_type=list(TIPOS_FIGURA))
     editados: dict[str, dict[int, list[dict]]] = {}
     try:
-        for e in sb.table("document_edits").select("pdf_id,layout").execute().data:
-            pgs = {}
-            for pg in e.get("layout") or []:
-                if isinstance(pg, dict) and pg.get("n") is not None and pg.get("blocos") is not None:
-                    pgs[pg["n"]] = pg["blocos"]
-            if pgs:
-                editados[e["pdf_id"]] = pgs
+        eds = sb.table("document_edits").select("pdf_id,layout").execute().data
     except Exception:
-        pass
+        eds = []
+    for e in eds:
+        pgs = {}
+        for pg in e.get("layout") or []:
+            if isinstance(pg, dict) and pg.get("n") is not None and pg.get("blocos") is not None:
+                pgs[pg["n"]] = extracao.blocos_da_edicao(sb, e["pdf_id"], pg["blocos"])
+        if pgs:
+            editados[e["pdf_id"]] = pgs
 
     figs: list[dict] = []
     for b in blocos:

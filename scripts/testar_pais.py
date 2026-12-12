@@ -1,5 +1,5 @@
 """
-Testa pai e filho e o Redis, do pacote à leitura, sem rede nenhuma.
+Testa pai e filho, o Redis e a API de recuperação, do pacote à leitura, sem rede.
 
     pip install fakeredis langchain-text-splitters
     python scripts/testar_pais.py
@@ -11,6 +11,7 @@ Qwen), a importação, a confirmação e as rotas são os de verdade.
 import io
 import json
 import os
+import random
 import re
 import sys
 import tempfile
@@ -140,14 +141,18 @@ class Qdrant:
         raise AssertionError((metodo, caminho))
 
 
+SORTE = random.Random(5)
+
+
 class Consulta:
     def __init__(self, banco, t):
         self.b, self.t, self.f, self.op, self.r = banco, t, [], ("select", None), None
+        self.o, self.pag = [], False
 
     def select(self, *_, **__): return self
-    def order(self, *_): return self
+    def order(self, k, **_): self.o.append(k); return self
     def limit(self, n): self.r = (0, n - 1); return self
-    def range(self, a, b): self.r = (a, b); return self
+    def range(self, a, b): self.r, self.pag = (a, b), True; return self
     def eq(self, k, v): self.f.append(lambda x: x.get(k) == v); return self
     def in_(self, k, v): self.f.append(lambda x: x.get(k) in v); return self
     def update(self, v): self.op = ("update", v); return self
@@ -164,8 +169,12 @@ class Consulta:
             self.b[self.t] = [x for x in ls if x not in acha]
         elif self.op[0] == "upsert":
             v = self.op[1]
-            ls[:] = [x for x in ls if (x["pdf_id"], x["collection"]) != (v["pdf_id"], v["collection"])] + [v]
+            ls[:] = [x for x in ls if (x["pdf_id"], x.get("collection")) != (v["pdf_id"], v.get("collection"))] + [v]
         n = len(acha)
+        for k in reversed(self.o):
+            acha.sort(key=lambda x: str(x.get(k) or ""))
+        if self.pag and not self.o:      # como o PostgREST: sem order, cada página vem numa ordem
+            SORTE.shuffle(acha)
         if self.r:
             acha = acha[self.r[0]:self.r[1] + 1]
         return type("R", (), {"data": json.loads(json.dumps(acha)), "count": n})
@@ -186,6 +195,9 @@ class Balde:
         return self.a[c]
 
     def remove(self, cs): [self.a.pop(c, None) for c in cs]
+
+    def create_signed_urls(self, cs, _):
+        return [{"path": c, "signedURL": f"https://assinada/{c}" if c in self.a else None} for c in cs]
 
 
 class Supabase:
@@ -237,8 +249,8 @@ def cadastrar(pasta, rotulos=True):
     sb.b.setdefault("article_metadata", []).append({"pdf_id": pid, "title": f"Título de {pasta}"})
     for n, bs in documento(pasta, rotulos).items():
         for b in bs:
-            sb.b.setdefault("page_blocks", []).append({"pdf_id": pid, "page_number": n, "block_type": b["tipo"],
-                                                       "markdown_text": b["md"], "layout": b})
+            sb.b.setdefault("page_blocks", []).append({"id": str(uuid.uuid4()), "pdf_id": pid, "page_number": n,
+                                                       "block_type": b["tipo"], "markdown_text": b["md"], "layout": b})
         c = f"{pasta}/pages/p00{n}.jpg"
         sb.b.setdefault("page_images", []).append({"pdf_id": pid, "page_number": n, "image_file": c})
         IMG.a[c] = b"\xff\xd8pagina" + c.encode()
@@ -515,9 +527,85 @@ Redis.ligado(False)
 ok("Redis fora: responde 503, não 401", {cli.get(u, headers=tk).status_code for u in rotas} == {503})
 ok("Redis fora: com login, a imagem ainda sai, do bucket",
    cli.get(rotas[1], headers={"X-Cargo": "leitor"}).headers["x-origem"] == "bucket")
+ok("Redis fora: a chave não entra no Qdrant, o login entra",
+   cli.get("/api/qdrant/collections", headers=tk).status_code == 503)
 s = cli.get("/api/health")
 ok("Redis fora: o site continua saudável", s.status_code == 200 and s.json()["redis"] == "fora")
 Redis.ligado(True)
+
+# ───────────────────── Qdrant só para leitura, com a chave do site ──────────
+
+CHAVE_QD = "chave-mestra-do-qdrant"
+os.environ["QDRANT_API_KEY"] = CHAVE_QD
+
+
+class Leitor:                            # no lugar do httpx.Client: anota o que chegaria ao Qdrant
+    pedidos, status, corpo = [], 200, {"result": {"ok": 1}}
+
+    def request(self, metodo, url, headers, params, json):
+        self.pedidos.append((metodo, url.removeprefix("http://127.0.0.1:9"), headers, params, json))
+        if self.status is None:
+            raise V.httpx.ConnectError("sem rede")
+        return V.httpx.Response(self.status, json=self.corpo)
+
+
+V._leitor = L = Leitor()
+ak = {"api-key": nova["chave"]}          # é assim que o qdrant-client manda
+C = "/api/qdrant/collections"
+abertas = [("GET", "/api/qdrant"), ("GET", "/api/qdrant/"), ("GET", C), ("GET", f"{C}/sb100"), ("GET", f"{C}/sb100/exists"),
+           ("GET", f"{C}/sb100/points/{uuid.uuid4()}"), ("POST", f"{C}/sb100/points"), ("POST", f"{C}/sb100/facet")] + [
+    ("POST", f"{C}/sb100/points/{x}") for x in ("scroll", "count", "query", "query/batch", "query/groups",
+                                               "search", "search/batch", "search/groups")]
+for m, u in abertas:
+    ok(f"leitura: {m} {u}", cli.request(m, u, headers=ak).status_code == 200)
+ok("todas chegaram ao Qdrant, com a chave do site e não a de quem pediu",
+   len(L.pedidos) == len(abertas) and {p[2]["api-key"] for p in L.pedidos} == {CHAVE_QD})
+L.pedidos.clear()
+fechadas = [("PUT", f"{C}/nova"), ("PATCH", f"{C}/sb100"), ("DELETE", f"{C}/sb100"), ("PUT", f"{C}/sb100/points"),
+            ("PUT", f"{C}/sb100/index"), ("DELETE", f"{C}/sb100/index/pdf_id"), ("POST", C), ("POST", f"{C}/sb100"),
+            ("POST", f"{C}/aliases"), ("GET", "/api/qdrant/telemetry"), ("GET", "/api/qdrant/metrics"),
+            ("POST", "/api/qdrant/snapshots"), ("GET", f"{C}/sb100/snapshots"), ("POST", f"{C}/sb100/snapshots"),
+            ("DELETE", "/api/qdrant/"), ("POST", f"{C}/sb100/points/scroll/../delete"),
+            ("POST", f"{C}/sb100%2Fpoints%2Fdelete"), ("POST", f"{C}/sb100/points/delete%3Fx=/scroll"),
+            ("POST", f"{C}/sb100/points/delete%0A"), ("GET", f"{C}/..%2Ftelemetry")] + [
+    ("POST", f"{C}/sb100/points/{x}") for x in ("delete", "batch", "payload", "payload/delete", "payload/clear",
+                                               "vectors", "vectors/delete")]
+for m, u in fechadas:
+    ok(f"gravação recusada: {m} {u}", cli.request(m, u, headers=ak, json={} if m != "GET" else None).status_code in (403, 404))
+    ok(f"nem com login de admin: {m} {u}", cli.request(m, u, headers=adm, json={} if m != "GET" else None).status_code in (403, 404))
+ok("nenhuma gravação chegou ao Qdrant", not L.pedidos, L.pedidos)
+
+ok("sem chave não entra", cli.get(C).status_code == 401)
+ok("chave errada não entra", cli.get(C, headers={"api-key": "sb100_errada"}).status_code == 401)
+ok("nem a chave do próprio Qdrant", cli.get(C, headers={"api-key": CHAVE_QD}).status_code == 401)
+ok("chave revogada não entra", cli.get(C, headers={"api-key": outra["chave"]}).status_code == 401)
+ok("avaliador não entra", cli.get(C, headers={"X-Cargo": auth.SO_AVALIACAO}).status_code == 403)
+ok("leitor entra", cli.get(C, headers={"X-Cargo": "leitor"}).status_code == 200)
+
+busca = {"query": {"fusion": "rrf"}, "limit": 5, "prefetch": [{"query": [0.1] * 1024, "using": "vetor_denso", "limit": 50}]}
+L.pedidos.clear()
+cli.post(f"{C}/sb100/points/query?timeout=30&api-key=x", headers=ak, json=busca)
+ok("a consulta passa inteira, e só os parâmetros conhecidos", L.pedidos[0][4] == busca and L.pedidos[0][3] == {"timeout": "30"})
+for nome, corpo_ in {"limite": {"limit": 1001}, "limite no prefetch": {"limit": 5, "prefetch": [{"limit": 10**6}]},
+                     "limite no lote": {"searches": [{"limit": 5}, {"limit": 5000}]}, "ids demais": {"ids": [1] * 1001},
+                     "grupo enorme": {"limit": 5, "group_size": 9999}}.items():
+    ok(f"pedido grande demais: {nome}", cli.post(f"{C}/sb100/points/query", headers=ak, json=corpo_).status_code == 422)
+L.corpo = {"result": {"config": {"metadata": {"descricao": "d", "criada_por": "a@b", "descricao_editada_por": "a@b"}}}}
+ok("os e-mails da equipe não saem", cli.get(f"{C}/sb100", headers=ak).json()["result"]["config"]["metadata"] == {"descricao": "d"})
+for st, esperado in ((404, 404), (400, 400), (401, 502), (403, 502), (500, 502), (None, 502)):
+    L.status = st
+    r = cli.get(f"{C}/sb100", headers=ak)
+    ok(f"Qdrant responde {st}: sai {esperado}", r.status_code == esperado and CHAVE_QD not in r.text)
+L.status = 200
+
+u = "/api/vetorizacao/qdrant/chave"
+ok("a chave do Qdrant é só para admin", [cli.post(u, headers=h).status_code for h in
+   ({}, ak, {"X-Cargo": "leitor"}, {"X-Cargo": "curador"}, {"X-Cargo": auth.SO_AVALIACAO})] == [401, 401, 403, 403, 403])
+r = cli.post(u, headers=adm)
+ok("o admin vê o endereço e a chave, sem cache", r.json() == {"url": "http://127.0.0.1:9", "chave": CHAVE_QD}
+   and r.headers["cache-control"] == "no-store")
+ok("e fica no histórico, sem a chave", sum(x["evento"] == "chave_qdrant_vista" for x in sb.b["audit_log"]) == 1
+   and CHAVE_QD not in json.dumps(sb.b["audit_log"]))
 
 # ─────────────────────────────── remoção ────────────────────────────────────
 
@@ -532,5 +620,62 @@ ok("e não toca no outro", any(B in k for k in restam) and any("artigo-b/" in k 
 V.montar_pacote(sb, "pais_teste", [B], "eu")
 redis_rag.apagar_pais("pais_teste")
 ok("apagar por coleção", not redis_rag.documentos_com_pais() and not list(Redis.r.scan_iter("pai:*")))
+
+# ───────────────────── figura em página editada na curadoria ────────────────
+# edição antiga guarda o caminho do extrator (figures/...) e a tela devolve, ao
+# salvar, a URL assinada que recebeu: ela vence, e a figura aparecia quebrada
+
+E = cadastrar("artigo-e")
+certo = "artigo-e/figuras/p2-b8.jpg"
+original = [b["layout"] for b in sb.b["page_blocks"] if b["pdf_id"] == E and b["page_number"] == 2]
+antiga = [{**b, "fig": "figures/p2-b8.jpg"} if b["id"] == "p2-b8" else b for b in original]
+figura = lambda bs: next(b for b in bs if b["id"] == "p2-b8")                              # noqa: E731
+sb.b["document_edits"] = [{"pdf_id": E, "layout": [{"n": 2, "blocos": antiga}]}]
+url_doc = f"/api/document/{E}"
+for nome, extra_ in (("sem URL guardada", {}), ("com URL vencida guardada", {"fig_url": "https://vencida"})):
+    figura(antiga).update(extra_)
+    b = figura(cli.get(f"{url_doc}/pagina/2", headers=adm).json()["blocos"])
+    ok(f"página editada, {nome}: figura com URL nova", b["fig"] == certo and b["fig_url"] == f"https://assinada/{certo}", b)
+pgs, origem = V.paginas_do_documento(sb, E)
+b = figura(pgs[1]["blocos"])
+ok("vetorização: a edição vale, com o recorte do bucket e sem URL", origem == "edicao" and b["fig"] == certo and "fig_url" not in b, b)
+from api import figuras as _figuras  # noqa: E402
+f = [x for x in _figuras.listar(sb, usar_cache=False) if x["pdf_id"] == E and x["bloco"] == "p2-b8"]
+ok("aba Figuras: idem", len(f) == 1 and f[0]["editado"] and f[0]["figura"] == certo, f)
+
+vinda = cli.get(f"{url_doc}/pagina/2", headers=adm).json()["blocos"]
+vinda[0]["md"] = "corrigido"
+r = cli.put(f"{url_doc}/edicao", headers=adm, json={"layout": [{"n": 2, "blocos": vinda}]})
+guardada = next(e for e in sb.b["document_edits"] if e["pdf_id"] == E)["layout"][0]["blocos"]
+ok("salvar a edição não guarda URL assinada", r.status_code == 200 and guardada[0]["md"] == "corrigido"
+   and not any("fig_url" in b for b in guardada) and figura(guardada)["fig"] == certo, r.text[:200])
+ok("página sem edição segue igual", "fig_url" not in cli.get(f"{url_doc}/pagina/1", headers=adm).json()["blocos"][0])
+
+# ───────────────────── documento com mais de 1.000 blocos ───────────────────
+# o PostgREST devolve 1.000 linhas por vez: sem ordem, o Boletim 100 (5.074 blocos)
+# voltava com blocos repetidos e faltando
+
+GRANDE = str(uuid.uuid4())
+sb.b["pdfs"].append({"id": GRANDE, "pdf_file": "boletim.pdf", "total_pages": 50, "extracted": True})
+todos_ids = {f"p{n}-b{k}" for n in range(1, 51) for k in range(50)}
+sb.b["page_blocks"] += [{"id": str(uuid.uuid4()), "pdf_id": GRANDE, "page_number": int(i[1:].split("-")[0]),
+                         "block_type": "texto", "markdown_text": f"bloco {i}",
+                         "layout": {"id": i, "tipo": "texto", "md": f"bloco {i}"}} for i in sorted(todos_ids)]
+lidos = [b["id"] for pg in V.paginas_do_documento(sb, GRANDE)[0] for b in pg["blocos"]]
+ok("documento grande: nenhum bloco repetido ou faltando", len(lidos) == len(todos_ids) and set(lidos) == todos_ids,
+   f"{len(set(lidos))} distintos de {len(todos_ids)}")
+linhas = _figuras._tudo(sb, "page_blocks", "*", pdf_id=GRANDE)
+ok("aba Figuras: leitura paginada completa", len({b["id"] for b in linhas}) == len(linhas) == len(todos_ids))
+
+# toda leitura em páginas do projeto precisa de ordem: sem ela, perde linha sem avisar
+sem_ordem = []
+for arq in [*RAIZ.glob("api/*.py"), *RAIZ.glob("scripts/*.py"), *RAIZ.glob("extractor/*.py")]:
+    fonte = arq.read_text(encoding="utf-8")
+    if arq.name == Path(__file__).name:
+        continue
+    for m in re.finditer(r"\.range\(", fonte):
+        if ".order(" not in fonte[max(0, m.start() - 350):m.start()]:
+            sem_ordem.append(f"{arq.parent.name}/{arq.name}:{fonte.count(chr(10), 0, m.start()) + 1}")
+ok("nenhuma leitura paginada sem .order()", not sem_ordem, sem_ordem)
 
 print(f"{feitas} verificações passaram")

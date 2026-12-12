@@ -26,12 +26,13 @@ URL = os.environ["SUPABASE_URL"]
 ANON = os.environ["SUPABASE_ANON_KEY"]
 
 TABELAS = ["pdfs", "page_images", "page_blocks", "article_metadata", "profiles",
-           "document_edits", "audit_log", "vectorizations", "document_block_counts"]
+           "document_edits", "audit_log", "vectorizations", "document_block_counts",
+           "figure_reviews"]
 
 
 def main() -> None:
     h = {"apikey": ANON, "Authorization": f"Bearer {ANON}"}
-    abertas = []
+    abertas, sem_resposta = [], []
     print(f"lendo {URL} com a chave anon\n")
     for t in TABELAS:
         try:
@@ -39,6 +40,7 @@ def main() -> None:
             corpo = r.json()
         except Exception as e:
             print(f"  {t:24} erro de rede: {str(e)[:40]}")
+            sem_resposta.append(t)
             continue
         linhas = len(corpo) if isinstance(corpo, list) else 0
         if linhas:
@@ -57,6 +59,9 @@ def main() -> None:
     print()
     if abertas:
         print(f"FALHOU: {len(abertas)} tabela(s) legíveis por anon: {', '.join(abertas)}")
+        sys.exit(1)
+    if sem_resposta:
+        print(f"FALHOU: {len(sem_resposta)} tabela(s) sem conferir: {', '.join(sem_resposta)}")
         sys.exit(1)
     print("OK: nenhuma tabela devolveu dados para a chave anon")
 

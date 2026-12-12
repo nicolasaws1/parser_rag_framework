@@ -18,7 +18,7 @@ from typing import Any
 from uuid import UUID
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from supabase import create_client
@@ -133,7 +133,7 @@ def _contagens(ids: list[str]) -> dict[str, dict]:
     passo, inicio = 1000, 0
     while True:
         lote = (sb.table("page_blocks").select("pdf_id,block_type")
-                .in_("pdf_id", ids).range(inicio, inicio + passo - 1).execute().data)
+                .in_("pdf_id", ids).order("id").range(inicio, inicio + passo - 1).execute().data)
         for b in lote:
             alvo = fora.get(b["pdf_id"])
             if alvo is None:
@@ -244,7 +244,7 @@ def obter_documento(pdf_id: str, pedido: Request):
     while True:
         lote = (
             sb.table("page_blocks").select("page_number,block_type")
-            .eq("pdf_id", pdf_id).range(inicio, inicio + passo - 1).execute().data
+            .eq("pdf_id", pdf_id).order("id").range(inicio, inicio + passo - 1).execute().data
         )
         leves.extend(lote)
         if len(lote) < passo:
@@ -312,6 +312,16 @@ def obter_pagina(pdf_id: str, n: int, pedido: Request):
     saida = [b.get("layout") or {"tipo": b["block_type"], "md": b["markdown_text"],
                                  "bbox": b["bbox"]} for b in blocos]
 
+    # a edição manual desta página, se houver, substitui o que a extração produziu.
+    # Antes de assinar: a URL que veio junto quando a edição foi salva já venceu
+    ed = _edicao_de(pdf_id)
+    if ed and ed.get("layout"):
+        from api import extracao
+        for p in ed["layout"]:
+            if isinstance(p, dict) and p.get("n") == n and p.get("blocos") is not None:
+                saida = extracao.blocos_da_edicao(sb, pdf_id, p["blocos"])
+                break
+
     # `fig` é caminho no bucket; o navegador precisa de URL assinada. Em lote,
     # que uma página com muitos gráficos custaria uma ida por figura.
     caminhos = [x["fig"] for x in saida if isinstance(x, dict) and x.get("fig")]
@@ -320,14 +330,6 @@ def obter_pagina(pdf_id: str, n: int, pedido: Request):
         for x in saida:
             if isinstance(x, dict) and x.get("fig"):
                 x["fig_url"] = urls.get(x["fig"])
-
-    # a edição manual desta página, se houver, substitui o que a extração produziu
-    ed = _edicao_de(pdf_id)
-    if ed and ed.get("layout"):
-        for p in ed["layout"]:
-            if isinstance(p, dict) and p.get("n") == n and p.get("blocos") is not None:
-                saida = p["blocos"]
-                break
     return {"n": n, "blocos": saida, "editado": bool(ed)}
 
 
@@ -430,11 +432,14 @@ def salvar_edicao(pdf_id: str, edicao: Edicao, pedido: Request):
     autor = quem["email"]
     linha = {"pdf_id": pdf_id, "edited_by": autor}
     if edicao.layout is not None:
+        from api import extracao
         anterior = _edicao_de(pdf_id) or {}
         paginas = {p["n"]: p for p in (anterior.get("layout") or []) if "n" in p}
         for p in edicao.layout:
             if "n" not in p:
                 raise HTTPException(400, "cada página precisa do campo 'n'")
+            if p.get("blocos"):
+                p = {**p, "blocos": extracao.blocos_da_edicao(sb, pdf_id, p["blocos"])}
             paginas[p["n"]] = p
         linha["layout"] = [paginas[n] for n in sorted(paginas)]
     if edicao.markdown is not None:
@@ -1296,6 +1301,38 @@ def rag_situacao(pedido: Request):
     """Quanto há no Redis, quanta memória usa e um exemplo de cada coisa."""
     auth.exigir_usuario(pedido, sb)
     return redis_rag.situacao()
+
+
+@app.get("/api/qdrant", tags=["rag"], include_in_schema=False)
+@app.get("/api/qdrant/{caminho:path}", tags=["rag"])
+@app.post("/api/qdrant/{caminho:path}", tags=["rag"])
+@app.api_route("/api/qdrant/{caminho:path}", methods=["PUT", "PATCH", "DELETE"], include_in_schema=False)
+def qdrant_leitura(pedido: Request, caminho: str = "", corpo: dict | None = Body(None)):
+    """O Qdrant, só para consulta, com as mesmas rotas dele: o qdrant-client
+    funciona apontado para cá. Entra com a chave de acesso do site, em `api-key`."""
+    from fastapi.responses import Response
+    auth.exigir_rag_ou_usuario(pedido, sb)
+    try:
+        status, dados = _vet().ler(pedido.method, caminho, corpo, dict(pedido.query_params))
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    except (RuntimeError, OSError) as e:
+        raise HTTPException(502, f"Qdrant indisponível: {e}")
+    return Response(dados, status_code=status, media_type="application/json")
+
+
+@app.post("/api/vetorizacao/qdrant/chave", tags=["vetorização"])
+def vet_chave_qdrant(pedido: Request):
+    """Só admin: endereço e chave do Qdrant, que o notebook pede para gravar. Essa
+    chave também apaga, então cada consulta fica no histórico."""
+    from fastapi.responses import JSONResponse
+    quem = auth.exigir_cargo(pedido, sb, "admin")
+    acesso = _qdrant_ou_502(_vet().acesso_direto)
+    registrar("chave_qdrant_vista", quem["email"], None, None,
+              pedido.client.host if pedido.client else None)
+    return JSONResponse(acesso, headers={"Cache-Control": "no-store"})
 
 
 class NovaChave(BaseModel):

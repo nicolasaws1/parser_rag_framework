@@ -178,7 +178,7 @@ O bucket `images` é privado. Para exibir o recorte, gere uma URL assinada com o
 Figura nova não tem passo à parte: ela segue o caminho do documento.
 
 1. **Extrair.** Pela aba Extração, por `python sb100.py --site <endereço> extrair` ou pelo Colab. O extrator detecta, descreve e classifica cada figura.
-2. **Gravar a extração.** O upload da aba Extração, o `sb100.py` e o `python scripts/ingerir_extracao.py <pasta>` fazem o mesmo: ligam as legendas e geram os recortes logo depois de gravar os blocos. Se um recorte falhar, o aviso aparece na tela e no terminal, e o documento fica gravado sem os recortes que faltaram.
+2. **Gravar a extração.** O upload da aba Extração, o `sb100.py` e o `python scripts/ingerir_extracao.py <pasta>` fazem o mesmo: ligam as legendas e geram os recortes logo depois de gravar os blocos. Se um recorte falhar, o aviso aparece na tela e no terminal, e o documento fica gravado sem os recortes que faltaram. O documento só vira "extraído" depois do último bloco: se a gravação parar no meio, ele volta para a fila, e basta enviar de novo.
 3. **Conferir.** `python scripts/gerar_figuras.py` lista as figuras sem recorte; com `--aplicar`, gera e grava. Na tela Analisar, confira o recorte e o texto de cada figura: o texto corrigido ali é o que vai para o Qdrant.
 4. **Vetorizar.** Na aba Vetorização, com o filtro "Não vetorizados nesta coleção", ou por `python sb100.py --site <endereço> vetorizar --colecao <coleção>`. Cada figura vira um ponto. Ao baixar o pacote, a tela diz quantos gráficos entram e quais foram recusados.
 
@@ -241,13 +241,25 @@ O mesmo Redis guarda uma **cópia das imagens** do bucket `images`: recortes de 
 
 ### Ler de fora (agente)
 
-O Redis não tem porta publicada. Quem está fora usa as rotas `/api/rag/*`. Na aba **Vetorização**, o bloco **4. API de recuperação** mostra os endereços, testa a API e monta a mensagem para enviar a quem vai recuperar. Ali um admin também gera a **chave de acesso**, uma por pessoa ou sistema, e revoga quando quiser. Ela vai no cabeçalho `X-RAG-Token`, só serve para leitura, aparece inteira uma única vez (o Redis guarda o sha256) e cada criação ou revogação fica no histórico.
+Na aba **Vetorização**, o bloco **4. API de recuperação** mostra os endereços, testa a API e monta a mensagem para enviar a quem vai recuperar, com o Python da busca pronto para a coleção escolhida. São dois endereços com a mesma chave:
+
+| Endereço | O que faz | Cabeçalho |
+|---|---|---|
+| `/api/qdrant` | encontra os trechos. É o Qdrant com as mesmas rotas dele, só para consulta: o `qdrant-client` funciona apontado para cá | `api-key` |
+| `/api/rag` | a partir do trecho, devolve a seção do artigo e as imagens, do Redis | `X-RAG-Token` |
+
+Um admin gera ali a **chave de acesso**, uma por pessoa ou sistema, e revoga quando quiser. Ela só serve para leitura, aparece inteira uma única vez (o Redis guarda o sha256) e cada criação ou revogação fica no histórico.
+
+A **chave do próprio Qdrant** é outra coisa: o servidor só tem uma, e ela grava e apaga em qualquer coleção. Só o notebook de vetorização precisa dela. Um admin a vê na mesma aba, no passo 3 (cada consulta fica no histórico); não a envie para quem só vai buscar.
 
 ```python
 import requests
+from qdrant_client import QdrantClient
 SITE, H = "https://sb100extracao.optin.com.br", {"X-RAG-Token": chave}
+qdrant = QdrantClient(url=f"{SITE}/api/qdrant", port=443, api_key=chave, check_compatibility=False)
 
-# filhos = payloads que a busca no Qdrant devolveu
+# a busca híbrida completa, com os modelos, está na mensagem do bloco 4
+filhos = [p.payload for p in qdrant.query_points(colecao, query=vetor, using="vetor_denso", limit=5).points]
 ids  = list({f["pai_id"] for f in filhos if f.get("pai_id")})
 pais = requests.post(f"{SITE}/api/rag/pais", headers=H, json={"ids": ids}).json()["pais"]
 
@@ -258,6 +270,8 @@ pagina = requests.get(f"{SITE}/api/rag/pagina/{f['pdf_id']}/{f['pagina_pdf']}", 
 ```
 
 As rotas de imagem devolvem só os bytes (JPEG ou PNG). O cabeçalho `X-Origem` diz se veio do `redis` ou do `bucket`.
+
+Em `/api/qdrant` passam as rotas da lista `vetorizacao.LEITURA` (coleções, `query`, `search`, `scroll`, `count`, `facet` e pontos por id), com até 1.000 pontos por pedido. Qualquer outra responde 403. As coleções `sb100` e `sb100_clone`, gravadas pelos scripts de antes do site, não têm `pdf_id`, `figura` nem `pai_id`: nelas a busca funciona, mas o trecho não leva à seção nem à imagem.
 
 ## Estrutura do repositório
 
@@ -304,8 +318,10 @@ scripts/                     operação do acervo e do banco
   preencher_rotulos.py       põe o rótulo de layout (título, margem...) nos blocos extraídos antes de 11/12/2026
   testar_graficos.py         testa a entrada de gráficos na vetorização (sem rede)
   testar_pais.py             testa pai e filho e o Redis, do pacote às rotas (sem rede)
+  testar_extracao.py         testa a gravação de uma extração que para no meio (sem rede)
   carregar_redis.py          carrega as imagens no Redis e confere os pais (roda no servidor)
-  limpar_orfaos.py           remove imagens do bucket sem referência
+  limpar_orfaos.py           lista as imagens do bucket que nada no banco cita (páginas, recortes e edições); --apagar remove
+  testar_orfaos.py           testa o que o limpar_orfaos.py mantém e remove (sem rede)
   checar_tudo.py             roda todas as conferências e devolve um veredito
   checar_rls.py, checar_deploy.py, testar_acesso.py, diag_supabase.py, inspect_schema.py
   criar_usuario.py           cria usuário no Supabase Auth pela linha de comando
@@ -401,13 +417,13 @@ Todas as rotas exigem login, exceto `/api/health` e `/api/health/vivo`. A docume
 | Auditoria | `POST`, `GET /api/log` (o autor vem do token, não do cliente) |
 | Extração | `POST /api/document/{id}/extrair`, `GET /api/fila`, `POST /api/worker/heartbeat`, `GET /api/worker` |
 | Extração por pacote | `GET /api/extracao/lote`, `GET /api/extracao/notebook.ipynb`, `POST /api/extracao/conferir`, `POST /api/extracao/upload` |
-| Vetorização | `GET`, `POST /api/vetorizacao/colecoes`, `GET /api/vetorizacao/documentos`, `POST /api/vetorizacao/pacote`, `GET /api/vetorizacao/notebook.ipynb`, `GET /api/vetorizacao/pendentes`, `POST /api/vetorizacao/confirmar`, `POST /api/vetorizacao/conferir`, `POST /api/vetorizacao/upload`, `GET /api/vetorizacao/capacidade`, `POST /api/vetorizacao/no-site`, `POST /api/vetorizacao/graficos` |
-| RAG | `POST /api/rag/pais`, `GET /api/rag/pai/{id}`, `GET /api/rag/imagem/{caminho}`, `GET /api/rag/pagina/{pdf_id}/{n}`, `GET /api/rag/situacao`, `GET`, `POST /api/rag/chaves`, `DELETE /api/rag/chaves/{id}` (chaves: só admin) |
+| Vetorização | `GET`, `POST /api/vetorizacao/colecoes`, `GET /api/vetorizacao/documentos`, `POST /api/vetorizacao/pacote`, `GET /api/vetorizacao/notebook.ipynb`, `GET /api/vetorizacao/pendentes`, `POST /api/vetorizacao/confirmar`, `POST /api/vetorizacao/conferir`, `POST /api/vetorizacao/upload`, `GET /api/vetorizacao/capacidade`, `POST /api/vetorizacao/no-site`, `POST /api/vetorizacao/graficos`, `POST /api/vetorizacao/qdrant/chave` (só admin) |
+| RAG | `GET`, `POST /api/qdrant/{rota do Qdrant}` (só consulta), `POST /api/rag/pais`, `GET /api/rag/pai/{id}`, `GET /api/rag/imagem/{caminho}`, `GET /api/rag/pagina/{pdf_id}/{n}`, `GET /api/rag/situacao`, `GET`, `POST /api/rag/chaves`, `DELETE /api/rag/chaves/{id}` (chaves: só admin) |
 | Curadoria | `GET /api/curadoria/ultima`, `POST /api/curadoria/sincronizar` |
 | Equipe | `POST /api/auth/login`, `GET`, `PATCH /api/auth/eu`, `GET`, `POST /api/equipe`, `PATCH`, `DELETE /api/equipe/{uid}` |
 | Análise de figuras | `GET /api/avaliacao-figuras/fila`, `GET /api/avaliacao-figuras/figura`, `GET /api/avaliacao-figuras/pagina`, `GET /api/avaliacao-figuras/pdf`, `PUT /api/avaliacao-figuras/minha`, `GET /api/avaliacao-figuras/todas` (só admin) |
 
-A fila e o heartbeat do worker são protegidos pelo cabeçalho `X-Worker-Token`. As de leitura do RAG (`/pais`, `/pai`, `/imagem`, `/pagina`) aceitam `X-RAG-Token` no lugar do login.
+A fila e o heartbeat do worker são protegidos pelo cabeçalho `X-Worker-Token`. As de leitura do RAG (`/api/qdrant/*` e `/pais`, `/pai`, `/imagem`, `/pagina`) aceitam a chave de acesso no lugar do login, em `X-RAG-Token` ou `api-key`.
 
 O cargo `avaliador` é para quem só avalia as descrições de figura: entra nas rotas da Análise de figuras (menos `/todas`), em `PATCH /api/auth/eu` e em `POST /api/log`. Todas as outras respondem 403, inclusive as que forem criadas depois (`auth.exigir_usuario` recusa esse cargo, a não ser que a rota passe `avaliador=True`). As avaliações ficam na tabela `figure_reviews` (migração 008) e continuam lá se o documento sair do acervo.
 
