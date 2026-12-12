@@ -271,6 +271,7 @@ def ordenar_regioes(regs, x_split=0.5, full_thr=0.62):
 # tabelas do acervo perderam células no Markdown (o HTML guardado estava inteiro).
 sys.path.insert(0, str(Path(globals().get("__file__") or "extractor/extrator_chandra.py").resolve().parent))
 import tabela_html as _tab_html
+import rotulos as _rot           # rótulo de layout de cada bloco (título, cabeçalho...)
 
 def _regs_de_html(html): return _tab_html.regs_de_html(html)
 
@@ -399,16 +400,18 @@ def blocos_chandra(im_hi, regioes=None, raw_pronto=None):
         if figs and _dentro(bbox, figs, frac=0.45):
             continue                                   # YOLO diz FIGURA -> não vira tabela/texto aqui
         label = d.get('data-label') or 'Text'
+        # o rótulo do Chandra fica no bloco (Section-Header, Page-Header...): ver rotulos.py
+        rot = _rot.rotular('chandra', d.get('data-label'))
         tab = d.find('table')
         if tab is not None or 'Table' in label:
-            blocos.append(bloco_tabela(str(tab) if tab is not None else '', bbox))
+            blocos.append({**bloco_tabela(str(tab) if tab is not None else '', bbox), **rot})
         elif 'Picture' in label or 'Figure' in label:
             desc = _div_para_texto(d)
-            blocos.append({'tipo': (classificar_figura(desc) if desc else 'foto'), 'bbox': bbox, 'md': desc})
+            blocos.append({'tipo': (classificar_figura(desc) if desc else 'foto'), 'bbox': bbox, 'md': desc, **rot})
         else:
             md = _div_para_texto(d)
             if md.strip():
-                blocos.append({'tipo': 'texto', 'bbox': bbox, 'md': md, 'origem': 'chandra'})
+                blocos.append({'tipo': 'texto', 'bbox': bbox, 'md': md, 'origem': 'chandra', **rot})
     # FIGURAS pelo YOLO: recorte + Chandra OCR do crop (captura equação DENTRO do gráfico) + subclasse
     # Com LOTE_PAGINAS > 1 as figuras da pagina vao ao Chandra numa chamada so'
     figs_reg = [r for r in (regioes or []) if r.get('tipo_rota') == 'figura']
@@ -418,7 +421,7 @@ def blocos_chandra(im_hi, regioes=None, raw_pronto=None):
     for r, recorte, mdk in zip(figs_reg, recortes, mds):
         blocos.append({'tipo': classificar_figura(mdk, recorte), 'bbox': [round(v,4) for v in r['bbox']],
                        'md': limpar_figura(mdk), 'conf': round(r.get('conf', 0), 3),
-                       'origem': 'chandra-figura'})
+                       'origem': 'chandra-figura', **_rot.rotular('yolo', CLASSES_YOLO.get(r['classe_id']))})
     # aqui a ordenacao geometrica CONTINUA: o Chandra nao garante ordem de leitura
     blocos = ordenar_regioes(blocos)
     return blocos

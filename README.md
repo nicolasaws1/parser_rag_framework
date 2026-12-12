@@ -229,11 +229,14 @@ front/
 extractor/                   extração (precisa de GPU)
   colab_hibrido.ipynb        notebook do Colab, modo híbrido
   colab_chandra.ipynb        notebook do Colab, modo só Chandra
+  colab_rotulos_yolo.ipynb   notebook do Colab: YOLO nas páginas já extraídas, para preencher o rótulo (sem chave)
   extrator_hibrido.py        extrator híbrido, para rodar fora do Colab
   extrator_chandra.py        extrator só Chandra, para rodar fora do Colab
+  rotulos.py                 rótulo de layout de cada bloco (título, cabeçalho, rodapé...), comum aos dois extratores
   baixar_lote.py             baixa do Supabase um lote de PDFs ainda não extraídos
   hybrid_extractor.ipynb     versão original do extrator (board F04.018), mantida como referência
   testar_notebook.py         simula a execução dos notebooks célula a célula
+  testar_rotulos.py          testa o rótulo de layout nos dois extratores, sem GPU
   README.md                  guia de extração no Colab
 vetorizador/                 vetorização (precisa de GPU, ou CPU com AVX)
   vetorizador_lote.ipynb     notebook: recebe o pacote do site, devolve vetores_….zip
@@ -248,6 +251,7 @@ scripts/                     operação do acervo e do banco
   gerar_figuras.py           gera os recortes de figura e os liga ao bloco
   associar_legendas.py       liga as figuras já extraídas à legenda do autor, pela posição na página
   reclassificar_figuras.py   corrige figuras marcadas como gráfico que são fotografia
+  preencher_rotulos.py       põe o rótulo de layout (título, margem...) nos blocos extraídos antes de 11/12/2026
   testar_graficos.py         testa a entrada de gráficos na vetorização (sem rede)
   limpar_orfaos.py           remove imagens do bucket sem referência
   checar_tudo.py             roda todas as conferências e devolve um veredito
@@ -366,6 +370,8 @@ O cargo `avaliador` é para quem só avalia as descrições de figura: entra nas
 | `id` | identificador `pN-bM` |
 | `tabela_html` / `tabela_json` | tabela estruturada (quando `tipo=tabela`) |
 | `caption` / `fig` | legenda do autor, no idioma do artigo, e caminho do recorte no bucket `images` (quando `tipo=grafico`/`foto`) |
+| `rotulo` | o que o leitor da página disse que o bloco é: `titulo`, `titulo_documento`, `cabecalho`, `rodape`, `margem`, `legenda`, `nota`, `lista`, `formula`, `sumario`, `referencias`, `texto`, `tabela`, `figura`... (ver `extractor/rotulos.py`). Ausente nas extrações anteriores a 11/12/2026 |
+| `rotulo_origem` | quem rotulou e com que nome: `chandra:Section-Header`, `docling:section_header`, `yolo:title` |
 
 No Supabase, `document.md` vai para `pdfs.markdown`, cada bloco vira uma linha de `page_blocks` e as imagens de página vão para o bucket `images`.
 

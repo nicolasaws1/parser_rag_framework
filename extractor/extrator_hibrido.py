@@ -254,6 +254,7 @@ def ordenar_regioes(regs, x_split=0.5, full_thr=0.62):
 # células no Markdown.
 sys.path.insert(0, str(Path(globals().get("__file__") or "extractor/extrator_hibrido.py").resolve().parent))
 import tabela_html as _tab_html
+import rotulos as _rot           # rótulo de layout de cada bloco (título, cabeçalho...)
 
 def _regs_de_html(html): return _tab_html.regs_de_html(html)
 
@@ -377,22 +378,24 @@ def blocos_chandra(im_hi, regioes=None, raw_pronto=None):
         if figs and _dentro(bbox, figs, frac=0.45):
             continue                                   # YOLO diz FIGURA -> não vira tabela/texto aqui
         label = d.get('data-label') or 'Text'
+        # o rótulo do Chandra fica no bloco (Section-Header, Page-Header...): ver rotulos.py
+        rot = _rot.rotular('chandra', d.get('data-label'))
         tab = d.find('table')
         if tab is not None or 'Table' in label:
-            blocos.append(bloco_tabela(str(tab) if tab is not None else '', bbox))
+            blocos.append({**bloco_tabela(str(tab) if tab is not None else '', bbox), **rot})
         elif 'Picture' in label or 'Figure' in label:
             desc = _div_para_texto(d)
-            blocos.append({'tipo': (classificar_figura(desc) if desc else 'foto'), 'bbox': bbox, 'md': desc})
+            blocos.append({'tipo': (classificar_figura(desc) if desc else 'foto'), 'bbox': bbox, 'md': desc, **rot})
         else:
             md = _div_para_texto(d)
             if md.strip():
-                blocos.append({'tipo': 'texto', 'bbox': bbox, 'md': md, 'origem': 'chandra'})
+                blocos.append({'tipo': 'texto', 'bbox': bbox, 'md': md, 'origem': 'chandra', **rot})
     # FIGURAS pelo YOLO: recorte + Chandra OCR do crop (captura equação DENTRO do gráfico) + subclasse
     for r in [r for r in (regioes or []) if r.get('tipo_rota') == 'figura']:
         mdk = chandra_md(_crop_hi(im_hi, r['bbox']))
         blocos.append({'tipo': classificar_figura(mdk, _crop_hi(im_hi, r['bbox'])), 'bbox': [round(v,4) for v in r['bbox']],
                        'md': limpar_figura(mdk), 'conf': round(r.get('conf', 0), 3),
-                       'origem': 'chandra-figura'})
+                       'origem': 'chandra-figura', **_rot.rotular('yolo', CLASSES_YOLO.get(r['classe_id']))})
     # aqui a ordenacao geometrica CONTINUA: o Chandra nao garante ordem de leitura
     blocos = ordenar_regioes(blocos)
     return blocos
@@ -519,7 +522,7 @@ def blocos_docling(doc, pno, fpage, itens_pag, regioes, im_hi):
         if not t: continue
         tipo='formula' if getattr(it,'label',None)==DocItemLabel.FORMULA else 'texto'
         blocos.append({'tipo':tipo,'bbox':_norm_bbox(it.prov[0],pw,ph),'md':limpar_sup_sub(t),
-                       'origem':'docling'})
+                       'origem':'docling', **_rot.rotular('docling', getattr(it,'label',None))})
     # rede de segurança PyMuPDF (dedup robusto: compara com o TEXTO CONCATENADO do Docling,
     # pegando o caso em que o Docling fatiou o mesmo parágrafo em vários itens -> evita duplicata)
     base=_shingles(_canon(" ".join(b.get('md','') for b in blocos)))
@@ -530,13 +533,15 @@ def blocos_docling(doc, pno, fpage, itens_pag, regioes, im_hi):
         if len(nt)<12: continue
         if _novidade(nt, base) < _NOVO_MIN: continue    # não acrescenta nada -> não duplica
         bn=[round(x0/pfw,4),round(y0/pfh,4),round(x1/pfw,4),round(y1/pfh,4)]
+        # o PyMuPDF não rotula: vale a região do YOLO em que o bloco cai (se cair numa)
         blocos.append({'tipo':'texto','bbox':bn,'md':limpar_sup_sub(t),
-                       'origem':'pymupdf'}); base|=_shingles(nt)
+                       'origem':'pymupdf', **_rot.pela_regiao_yolo(bn, regioes, CLASSES_YOLO)}); base|=_shingles(nt)
     # figuras via YOLO + Chandra (subtipo)
     for r in [r for r in regioes if r['tipo_rota']=='figura']:
         mdk=chandra_md(_crop_hi(im_hi, r['bbox']))
         blocos.append({'tipo':classificar_figura(mdk, _crop_hi(im_hi, r['bbox'])),'bbox':[round(v,4) for v in r['bbox']],
-                       'md':limpar_figura(mdk),'conf':round(r['conf'],3),'origem':'chandra-figura'})
+                       'md':limpar_figura(mdk),'conf':round(r['conf'],3),'origem':'chandra-figura',
+                       **_rot.rotular('yolo', CLASSES_YOLO.get(r['classe_id']))})
     # ordenacao por coluna: coluna esquerda inteira, depois a direita. Verificado na
     # pagina 2 do bernardi-2022 — inserir por proximidade jogava a figura (topo da
     # coluna direita) para antes do texto da esquerda, quebrando a leitura.

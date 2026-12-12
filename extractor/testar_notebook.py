@@ -12,6 +12,7 @@ sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 PREINSTALADO = {
     'os','re','gc','json','time','sys','io','pathlib','subprocess','tempfile','shutil','statistics',
     'collections','itertools','math','random','datetime','typing','warnings','unicodedata',
+    'concurrent','threading','argparse','zipfile','urllib','hashlib','base64',
     'PIL','bs4','numpy','pandas','torch','requests','matplotlib','google','huggingface_hub',
     'transformers','IPython',
 }
