@@ -1,0 +1,28 @@
+# Portão interno do Supabase local: o papel que o Kong (hoje Envoy) faz no
+# compose oficial. Recebe em :8000 os mesmos caminhos do Supabase Cloud e tira o
+# prefixo antes de passar adiante, que é o que cada serviço espera.
+#
+# Não publica porta e não confere chave: só a API, na rede interna do compose,
+# chega aqui, e cada serviço valida o JWT que vem no pedido.
+{
+	admin off
+	auto_https off
+}
+
+:8000 {
+	handle_path /auth/v1/* {
+		reverse_proxy supabase-auth:9999
+	}
+	handle_path /rest/v1/* {
+		reverse_proxy supabase-rest:3000
+	}
+	handle_path /storage/v1/* {
+		reverse_proxy supabase-storage:5000
+	}
+	handle /saude {
+		respond "ok" 200
+	}
+	handle {
+		respond "caminho desconhecido" 404
+	}
+}

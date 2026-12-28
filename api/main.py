@@ -42,6 +42,7 @@ sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE
 # todo endpoint, e um import local esquecido vira 500 em vez de 401 — falha
 # aberta, do lado errado
 from api import auth  # noqa: E402  (precisa do load_dotenv acima)
+from api import armazenamento  # noqa: E402
 from api import redis_rag  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -54,6 +55,9 @@ app = FastAPI(
     description="API de leitura dos PDFs extraídos (extração + vetorização são do lado GPU).",
     version="0.1.0",
 )
+# Supabase no servidor: as URLs assinadas saem pelo endereço do site e estas
+# rotas as levam ao Storage interno. Com o Supabase na nuvem, respondem 404.
+app.include_router(armazenamento.router)
 
 
 @app.exception_handler(redis_rag.RedisFora)
@@ -80,7 +84,7 @@ def _signed(path: str) -> str | None:
         return None
     try:
         res = sb.storage.from_(IMG_BUCKET).create_signed_url(path, URL_TTL)
-        return res.get("signedURL") or res.get("signedUrl")
+        return armazenamento.publica(res.get("signedURL") or res.get("signedUrl"))
     except Exception:
         return None
 
@@ -103,7 +107,7 @@ def _signed_lote(paths: list[str]) -> dict[str, str | None]:
     fora = {}
     for item in res or []:
         caminho = (item.get("path") or "").lstrip("/")
-        fora[caminho] = item.get("signedURL") or item.get("signedUrl")
+        fora[caminho] = armazenamento.publica(item.get("signedURL") or item.get("signedUrl"))
     return {p: fora.get(p.lstrip("/")) for p in limpos}
 
 
@@ -398,7 +402,7 @@ def obter_pdf(pdf_id: str, pedido: Request):
     except Exception as e:
         raise HTTPException(404, f"o binário não está no bucket: {e}")
     return {"arquivo": nome,
-            "url": res.get("signedURL") or res.get("signedUrl")}
+            "url": armazenamento.publica(res.get("signedURL") or res.get("signedUrl"))}
 
 
 @app.get("/api/document/{pdf_id}/edicao", tags=["edição"])
@@ -1563,7 +1567,8 @@ def avf_pdf(pdf_id: str, pedido: Request):
         res = sb.storage.from_("pdfs").create_signed_url(linha[0]["pdf_file"], URL_TTL)
     except Exception as e:
         raise HTTPException(404, f"o binário não está no bucket: {e}")
-    return {"arquivo": linha[0]["pdf_file"], "url": res.get("signedURL") or res.get("signedUrl")}
+    return {"arquivo": linha[0]["pdf_file"],
+            "url": armazenamento.publica(res.get("signedURL") or res.get("signedUrl"))}
 
 
 @app.get("/api/avaliacao-figuras/todas", tags=["análise de figuras"])
@@ -1878,6 +1883,8 @@ def health():
         # visível de fora de propósito: enquanto WORKER_TOKEN não estiver
         # definido, /api/fila e o heartbeat aceitam qualquer um
         return {"status": "ok", "supabase": "ok",
+                # "local" depois da mudança para o servidor (docs/supabase-local.md)
+                "supabase_onde": armazenamento.onde(),
                 "worker_protegido": bool(auth.WORKER_TOKEN),
                 # fora não derruba o site: só a vetorização com pai e filho para
                 "redis": redis_rag.vivo()}

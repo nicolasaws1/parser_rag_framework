@@ -351,7 +351,7 @@ cp .env.example .env    # e preencha, incluindo WORKER_TOKEN
 docker compose up -d --build
 ```
 
-Sobe três contêineres: `api` (FastAPI, usuário sem privilégio, com healthcheck), `redis` (pais e imagens, só na rede interna) e `caddy` (HTTPS). O passo a passo está em [`docs/deploy.md`](docs/deploy.md).
+Sobe três contêineres: `api` (FastAPI, usuário sem privilégio, com healthcheck), `redis` (pais e imagens, só na rede interna) e `caddy` (HTTPS). O passo a passo está em [`docs/deploy.md`](docs/deploy.md). Com `COMPOSE_PROFILES=supabase` no `.env`, sobe também o Supabase no próprio servidor (banco, login, tabelas e arquivos, sem porta publicada); a mudança da nuvem para lá está em [`docs/supabase-local.md`](docs/supabase-local.md).
 
 ### Extração (GPU)
 
@@ -448,7 +448,7 @@ No Supabase, `document.md` vai para `pdfs.markdown`, cada bloco vira uma linha d
 
 - **Extração:** Python, com DocLayout-YOLO, Chandra OCR 2, Docling e PyMuPDF (GPU).
 - **API:** FastAPI + Uvicorn, em Docker, atrás do Caddy (HTTPS).
-- **Banco e storage:** Supabase (Postgres com RLS, Auth e Storage).
+- **Banco e storage:** Supabase (Postgres com RLS, Auth e Storage), na nuvem ou no próprio servidor ([`docs/supabase-local.md`](docs/supabase-local.md)).
 - **Front:** HTML + CSS + JavaScript puro, sem framework e sem build.
 - **Vetor:** Qdrant (collection `sb100`).
 - **Pais e imagens do RAG:** Redis 7.4, no mesmo `docker compose` do site.
@@ -461,7 +461,8 @@ No Supabase, `document.md` vai para `pdfs.markdown`, cada bloco vira uma linha d
 - [`docs/colab-extracao.md`](docs/colab-extracao.md): extrair um lote no Colab.
 - [`docs/guia-vm-gcp.md`](docs/guia-vm-gcp.md): extrair e vetorizar numa VM com GPU do GCP, do zero.
 - [`docs/infra-gcp.md`](docs/infra-gcp.md): o que a VM do GCP precisa (GPU, disco, imagem, rede) e a subida automática.
-- [`docs/servidor-local.md`](docs/servidor-local.md): migrar o Supabase para servidor local.
+- [`docs/supabase-local.md`](docs/supabase-local.md): tirar o Supabase da nuvem e rodar no servidor (cópia dos dados, troca, volta e backup).
+- [`docs/servidor-local.md`](docs/servidor-local.md): o levantamento de agosto que antecedeu essa mudança.
 
 ## Status e próximos passos
 

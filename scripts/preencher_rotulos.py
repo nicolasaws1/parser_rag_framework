@@ -53,6 +53,7 @@ sys.path.insert(0, str(RAIZ))
 load_dotenv(RAIZ / ".env")
 import rotulos as R  # noqa: E402
 from api import chunker  # noqa: E402
+from api.armazenamento import publica  # noqa: E402  (URL que o Colab alcança)
 
 PASTA = RAIZ.parent / "rotulos_yolo"
 BACKUPS = RAIZ.parent / "backups"
@@ -105,7 +106,7 @@ def preparar(saida: Path) -> None:
     for i in range(0, len(caminhos), 200):
         res = sb().storage.from_("images").create_signed_urls(caminhos[i:i + 200], VALIDADE_H * 3600)
         for item in res or []:
-            urls[(item.get("path") or "").lstrip("/")] = item.get("signedURL") or item.get("signedUrl")
+            urls[(item.get("path") or "").lstrip("/")] = publica(item.get("signedURL") or item.get("signedUrl"))
     sem = [p for p in pags if not urls.get(p["image_file"].lstrip("/"))]
     agora = datetime.now(timezone.utc)
     corpo = {"criado_em": agora.isoformat(timespec="seconds"),

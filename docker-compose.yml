@@ -3,9 +3,10 @@
 #   cp .env.example .env    # e preencha
 #   docker compose up -d --build
 #
-# O Supabase NÃO está aqui de propósito: a API fala com o Supabase Cloud pelas
-# variáveis do .env. Trocar para um Supabase local depois é trocar SUPABASE_URL,
-# não refazer isto. Ver docs/deploy.md.
+# O Supabase local (banco, login e arquivos) fica no perfil `supabase`, ligado
+# por COMPOSE_PROFILES=supabase no .env. Enquanto ele não estiver ligado, a API
+# segue falando com o Supabase Cloud pelas variáveis do .env. A mudança da nuvem
+# para cá, passo a passo: docs/supabase-local.md.
 
 services:
   api:
@@ -59,6 +60,163 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+    networks: [sb100]
+
+  # ── Supabase no servidor (perfil `supabase`) ─────────────────────────────
+  # Só as quatro peças que a API usa: banco, login (GoTrue), tabelas (PostgREST)
+  # e arquivos (Storage). Ficam de fora o Studio, realtime, funções e logs.
+  # Nenhuma publica porta: a API fala com o portão `supabase` pela rede interna,
+  # e quem está fora só alcança os arquivos pelas URLs assinadas que o site
+  # entrega (api/armazenamento.py).
+  #
+  # As variáveis SUPA_* saem de deploy/supabase/gerar_segredos.py. Com `:-` e não
+  # `:?` pelo mesmo motivo do TUNNEL_TOKEN: o Compose interpola o arquivo todo
+  # antes de olhar os perfis.
+  #
+  # As versões são as que o Supabase Cloud do projeto usava em 28/12/2026, para
+  # a cópia dos dados cair num esquema igual. Atualizar é uma decisão, não um
+  # efeito colateral de `pull`.
+
+  # o endereço que a API usa: SUPABASE_URL=http://supabase:8000
+  supabase:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    profiles: [supabase]
+    volumes:
+      - ./deploy/supabase/Caddyfile:/etc/caddy/Caddyfile:ro
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/saude"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks: [sb100]
+
+  supabase-db:
+    image: supabase/postgres:17.6.1.136
+    restart: unless-stopped
+    profiles: [supabase]
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
+    shm_size: 256mb
+    environment:
+      POSTGRES_HOST: /var/run/postgresql
+      PGPORT: 5432
+      POSTGRES_PORT: 5432
+      # PGPASSWORD é o que o psql de dentro do contêiner usa (backup, migração)
+      PGPASSWORD: ${SUPA_DB_SENHA:-}
+      POSTGRES_PASSWORD: ${SUPA_DB_SENHA:-}
+      PGDATABASE: postgres
+      POSTGRES_DB: postgres
+      JWT_EXP: 3600
+    volumes:
+      # rodam só na primeira subida, com o volume de dados vazio
+      - ./deploy/supabase/db/roles.sql:/docker-entrypoint-initdb.d/init-scripts/99-roles.sql:ro
+      - ./deploy/supabase/db/jwt.sql:/docker-entrypoint-initdb.d/init-scripts/99-jwt.sql:ro
+      - supabase_db:/var/lib/postgresql/data
+      # chave do pgsodium: sem ela, o que estiver cifrado no banco não abre mais
+      - supabase_db_config:/etc/postgresql-custom
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [sb100]
+
+  supabase-auth:
+    image: supabase/gotrue:v2.200.0
+    restart: unless-stopped
+    profiles: [supabase]
+    depends_on:
+      supabase-db:
+        condition: service_healthy
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: ${SUPA_SITE_URL:-http://localhost}/auth/v1
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${SUPA_DB_SENHA:-}@supabase-db:5432/postgres
+      GOTRUE_DB_MAX_POOL_SIZE: 10
+      GOTRUE_DB_MAX_IDLE_POOL_SIZE: 10
+      GOTRUE_DB_CONN_MAX_IDLE_TIME: 1s
+      GOTRUE_SITE_URL: ${SUPA_SITE_URL:-http://localhost}
+      # ninguém se cadastra sozinho: quem cria conta é o admin, pela aba Equipe
+      # (a rota de admin do GoTrue funciona mesmo com o cadastro fechado)
+      GOTRUE_DISABLE_SIGNUP: "true"
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_EXP: 3600
+      GOTRUE_JWT_SECRET: ${SUPA_JWT_SECRET:-}
+      GOTRUE_JWT_ISSUER: ${SUPA_SITE_URL:-http://localhost}/auth/v1
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "false"
+      GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
+      # sem servidor de e-mail: a conta criada pelo admin já nasce confirmada
+      GOTRUE_MAILER_AUTOCONFIRM: "true"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9999/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [sb100]
+
+  supabase-rest:
+    image: postgrest/postgrest:v14.18
+    restart: unless-stopped
+    profiles: [supabase]
+    depends_on:
+      supabase-db:
+        condition: service_healthy
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${SUPA_DB_SENHA:-}@supabase-db:5432/postgres
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_EXTRA_SEARCH_PATH: public,extensions
+      PGRST_DB_ANON_ROLE: anon
+      # o mesmo teto do Supabase Cloud: o código pagina de 1000 em 1000
+      PGRST_DB_MAX_ROWS: 1000
+      PGRST_JWT_SECRET: ${SUPA_JWT_SECRET:-}
+      PGRST_APP_SETTINGS_JWT_EXP: 3600
+      PGRST_ADMIN_SERVER_PORT: 3001
+      PGRST_ADMIN_SERVER_HOST: localhost
+    healthcheck:
+      test: ["CMD", "postgrest", "--ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [sb100]
+
+  supabase-storage:
+    image: supabase/storage-api:v1.112.8
+    restart: unless-stopped
+    profiles: [supabase]
+    depends_on:
+      supabase-db:
+        condition: service_healthy
+    environment:
+      ANON_KEY: ${SUPA_ANON_KEY:-}
+      SERVICE_KEY: ${SUPA_SERVICE_KEY:-}
+      AUTH_JWT_SECRET: ${SUPA_JWT_SECRET:-}
+      DATABASE_URL: postgres://supabase_storage_admin:${SUPA_DB_SENHA:-}@supabase-db:5432/postgres
+      STORAGE_PUBLIC_URL: ${SUPA_SITE_URL:-http://localhost}
+      STORAGE_BACKEND: file
+      FILE_STORAGE_BACKEND_PATH: /var/lib/storage
+      # com o backend `file`, é o nome da pasta dentro do volume
+      GLOBAL_S3_BUCKET: arquivos
+      TENANT_ID: sb100
+      REGION: local
+      # 100 MB, o mesmo corte do Cloudflare
+      FILE_SIZE_LIMIT: 104857600
+      UPLOAD_SIGNED_URL_EXPIRATION_TIME: 7200
+      ENABLE_IMAGE_TRANSFORMATION: "false"
+    volumes:
+      - supabase_storage:/var/lib/storage
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5000/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     networks: [sb100]
 
   caddy:
@@ -115,3 +273,8 @@ volumes:
   redis_data:
   caddy_data:
   caddy_config:
+  # Supabase local: o banco inteiro e os arquivos dos buckets. Apagar um destes
+  # é apagar o acervo. Backup: deploy/supabase/backup.sh
+  supabase_db:
+  supabase_db_config:
+  supabase_storage:

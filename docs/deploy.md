@@ -17,6 +17,11 @@ não muda.
 
 Se a ordem fosse a inversa, o domínio ficaria esperando a parte difícil.
 
+> **Atualização de 28/12/2026.** A parte difícil foi feita: o compose tem agora
+> o Supabase local no perfil `supabase` (banco, login, tabelas e arquivos), e
+> a mudança da nuvem para cá está em [`supabase-local.md`](supabase-local.md).
+> Enquanto ela não for feita, vale o que está acima.
+
 ## O que sobe
 
 ```
@@ -108,7 +113,7 @@ Preencha o `.env`:
 
 | variável | de onde vem |
 |---|---|
-| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | painel do Supabase |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | painel do Supabase (com o Supabase no servidor, `deploy/supabase/trocar.py` preenche: ver [`supabase-local.md`](supabase-local.md)) |
 | `CURATION_API_URL`, `CURATION_API_USER`, `CURATION_API_PASSWORD` | API de curadoria |
 | `WORKER_TOKEN` | invente uma string longa: `openssl rand -hex 32` |
 | `DOMINIO` | o hostname que ele vai apontar |

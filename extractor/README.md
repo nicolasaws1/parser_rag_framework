@@ -160,7 +160,9 @@ não espera o lote acabar:
    não foram extraídos. Não é chave do banco: o notebook continua sem nenhuma.
 2. Quando o extrator termina um documento, o `rodar_lote.py` pede ao site URLs
    assinadas (`POST /api/extracao/direto/urls`) e sobe as páginas e os recortes
-   de figura **direto no bucket `images` do Supabase**, sem passar pelo site.
+   de figura **direto no bucket `images` do Supabase**, um arquivo por pedido.
+   Com o Supabase no servidor, essas URLs saem com o endereço do site, que só
+   repassa ao Storage (`api/armazenamento.py`); para o notebook, nada muda.
 3. Ao site vai só o texto (`POST /api/extracao/direto/concluir`, um zip com
    `layout.json` e `document.md`). O site confere que toda página chegou ao
    bucket e grava como no upload.
@@ -173,10 +175,14 @@ partes de até 90 MB, cada documento inteiro numa parte.
 
 ### O caminho antigo, com `.env`
 
-O [`colab_chandra.ipynb`](colab_chandra.ipynb) continua funcionando: baixa os PDFs
-direto do Supabase e grava direto no banco na célula 5. Precisa das chaves.
-A gravação é a mesma do upload (`api/extracao.py`), com a mesma checagem de
-duplicata.
+O [`colab_chandra.ipynb`](colab_chandra.ipynb) baixa os PDFs direto do Supabase e
+grava direto no banco na célula 5. Precisa das chaves. A gravação é a mesma do
+upload (`api/extracao.py`), com a mesma checagem de duplicata.
+
+**Com o Supabase no servidor ([`docs/supabase-local.md`](../docs/supabase-local.md)),
+este caminho, o `colab_hibrido.ipynb` e o `baixar_lote.py` deixam de funcionar:**
+o banco não fica mais exposto fora do servidor. Use o `extrator_lote.ipynb`,
+que só fala com o site.
 
 ## O que acontece com o resultado
 

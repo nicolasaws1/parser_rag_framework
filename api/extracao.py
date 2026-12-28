@@ -585,12 +585,14 @@ def urls_de_envio(sb, slug: str, arquivos: list[str]) -> dict[str, str]:
     caiu no meio de um documento, a nova rodada sobe tudo de novo por cima."""
     from concurrent.futures import ThreadPoolExecutor
     from storage3.types import CreateSignedUploadUrlOptions
+    from api.armazenamento import publica
     caminhos = {a: caminho_no_bucket(slug, a) for a in arquivos}   # valida antes de assinar
     bucket = sb.storage.from_("images")
     opcoes = CreateSignedUploadUrlOptions(upsert="true")
 
     def assinar(a: str) -> tuple[str, str]:
-        return a, bucket.create_signed_upload_url(caminhos[a], opcoes)["signed_url"]
+        # com o Supabase no servidor, a URL sai pelo site (api/armazenamento.py)
+        return a, publica(bucket.create_signed_upload_url(caminhos[a], opcoes)["signed_url"])
 
     with ThreadPoolExecutor(8) as ex:
         return dict(ex.map(assinar, arquivos))

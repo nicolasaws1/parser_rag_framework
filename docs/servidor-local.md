@@ -1,5 +1,9 @@
 # Mudar o Supabase para servidor local
 
+> **Histórico.** Este é o levantamento de agosto. O passo a passo que vale,
+> com os serviços no compose e os scripts de cópia, está em
+> [`supabase-local.md`](supabase-local.md) (28/12/2026).
+
 Levantamento feito em 2026-08-02 contra o banco em produção.
 
 ## Resposta curta
