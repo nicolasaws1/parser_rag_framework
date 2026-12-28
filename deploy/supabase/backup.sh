@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
 # Backup do Supabase local: banco e arquivos dos buckets.
 #
-#   sudo bash deploy/supabase/backup.sh
+#   bash deploy/supabase/backup.sh
 #
+# Como o seu usuário, sem sudo: o script chama `sudo -n docker` quando o docker
+# não aceita o usuário (no servidor o sudo só libera o docker, e sem senha).
 # Grava em ../sb100-backups/AAAA-MM-DD_HHMM/ (fora do repositório, chmod 700):
 #   esquema.sql, dados.sql, contagens.txt  o formato que migrar_banco.sh --de lê
 #   storage.tar                            os arquivos do volume do Storage
 # e apaga os backups com mais de MANTER dias (padrão 14).
 #
-# Todo dia às 3h30, com o cron do root (sudo crontab -e):
-#   30 3 * * * cd /home/squad2/parser_rag_framework && bash deploy/supabase/backup.sh >> /home/squad2/sb100-backups/backup.log 2>&1
+# Todo dia às 3h30, no cron do seu usuário (crontab -e):
+#   30 3 * * * cd "$HOME/parser_rag_framework" && bash deploy/supabase/backup.sh >> "$HOME/sb100-backups/backup.log" 2>&1
 #
 # Backup no mesmo disco não protege do disco. Copie de vez em quando para fora:
 #   scp -r squad2@172.28.181.92:sb100-backups/<pasta> .
 #
 # Para restaurar (num Supabase local zerado, ver docs/supabase-local.md):
-#   sudo bash deploy/supabase/migrar_banco.sh --de ../sb100-backups/<pasta>
+#   bash deploy/supabase/migrar_banco.sh --de ../sb100-backups/<pasta>
 #   sudo docker compose stop supabase-storage
 #   sudo docker compose run --rm --no-deps -v "$PWD/../sb100-backups/<pasta>:/b:ro" \
 #        --entrypoint sh supabase-storage -c 'tar -xf /b/storage.tar -C /var/lib/storage'
@@ -25,7 +27,8 @@ set -euo pipefail
 trap 'echo "$(date "+%F %T") ERRO: o backup falhou na linha $LINENO" >&2' ERR
 cd "$(dirname "$0")/../.."
 RAIZ=$(pwd)
-DC=(docker compose)
+# -n: no cron não há quem digite senha; melhor falhar no log do que esperar
+if docker info > /dev/null 2>&1; then DC=(docker compose); else DC=(sudo -n docker compose); fi
 DESTINO="${SB100_BACKUPS:-$(dirname "$RAIZ")/sb100-backups}"
 MANTER="${MANTER:-14}"
 PASTA="$DESTINO/$(date +%Y-%m-%d_%H%M)"

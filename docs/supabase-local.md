@@ -1,7 +1,8 @@
 # Supabase no servidor
 
 Tira o site do Supabase Cloud: banco, contas e arquivos passam a morar no
-servidor (`squad2@172.28.181.92`, pasta `~/parser_rag_framework`). Nenhum plano
+servidor (`squad2@172.28.181.92`, pasta `~/parser_rag_framework`; o home do
+`squad2` lá é `/home/sb100/squad2`). Nenhum plano
 pago do Supabase é necessário depois disso.
 
 O que o site usa do Supabase, e que vem para cá:
@@ -75,8 +76,14 @@ Espere os cinco `supabase*` aparecerem `(healthy)` no `ps` (o banco leva uns
 `curl -s http://127.0.0.1:8010/api/health` tem de mostrar `"supabase_onde": "nuvem"`.
 Depois, o ensaio:
 
+> **Se o `supabase-db` não ficar `(healthy)`:** o log diz por quê
+> (`sudo docker compose logs --tail 60 supabase-db`). Uma primeira subida que
+> falha deixa o banco pela metade: os scripts de início rodam uma vez só, e o
+> contêiner reiniciado sobe sem eles. Corrigida a causa, faça "Começar de novo"
+> (no fim) antes de subir outra vez. Isso não mexe no site, que segue na nuvem.
+
 ```bash
-sudo bash deploy/supabase/migrar_banco.sh
+bash deploy/supabase/migrar_banco.sh
 sudo docker compose run --rm api python scripts/migrar_storage.py
 sudo docker compose run --rm api python scripts/conferir_supabase_local.py
 ```
@@ -104,7 +111,7 @@ Combine um horário. Ninguém extraindo no Colab, ninguém editando.
 ```bash
 cd ~/parser_rag_framework
 sudo docker compose stop api                                   # site fora do ar
-sudo bash deploy/supabase/migrar_banco.sh --so-dados           # dados frescos da nuvem
+bash deploy/supabase/migrar_banco.sh --so-dados                # dados frescos da nuvem
 sudo docker compose run --rm api python scripts/migrar_storage.py --apagar-sobras
 python3 deploy/supabase/trocar.py local
 sudo docker compose up -d api                                  # site no ar, já no local
@@ -141,12 +148,13 @@ horas; depois disso, o caminho é consertar o local.
 
 ## Depois da troca
 
-- **Backup.** Agora é nosso. Um por dia, às 3h30, com o cron do root:
+- **Backup.** Agora é nosso. Um por dia, às 3h30, no cron do seu usuário (o
+  script chama `sudo -n docker`, que no servidor não pede senha):
 
   ```bash
-  sudo crontab -e
+  crontab -e
   # e acrescente:
-  30 3 * * * cd /home/squad2/parser_rag_framework && bash deploy/supabase/backup.sh >> /home/squad2/sb100-backups/backup.log 2>&1
+  30 3 * * * cd "$HOME/parser_rag_framework" && bash deploy/supabase/backup.sh >> "$HOME/sb100-backups/backup.log" 2>&1
   ```
 
   Fica em `~/sb100-backups/`, 14 dias. Backup no mesmo disco não protege do
@@ -194,7 +202,7 @@ horas; depois disso, o caminho é consertar o local.
 Num Supabase local zerado (ver "Começar de novo"):
 
 ```bash
-sudo bash deploy/supabase/migrar_banco.sh --de ~/sb100-backups/<pasta>
+bash deploy/supabase/migrar_banco.sh --de ~/sb100-backups/<pasta>
 sudo docker compose stop supabase-storage
 sudo docker compose run --rm --no-deps -v ~/sb100-backups/<pasta>:/b:ro \
      --entrypoint sh supabase-storage -c 'tar -xf /b/storage.tar -C /var/lib/storage'

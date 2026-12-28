@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Copia o banco do Supabase Cloud para o Supabase local (serviço supabase-db).
 #
-#   sudo bash deploy/supabase/migrar_banco.sh              # 1ª vez: esquema + dados
-#   sudo bash deploy/supabase/migrar_banco.sh --so-dados   # na troca: dados frescos
-#   sudo bash deploy/supabase/migrar_banco.sh --de PASTA   # restaurar um backup.sh
+#   bash deploy/supabase/migrar_banco.sh              # 1ª vez: esquema + dados
+#   bash deploy/supabase/migrar_banco.sh --so-dados   # na troca: dados frescos
+#   bash deploy/supabase/migrar_banco.sh --de PASTA   # restaurar um backup.sh
+#
+# Rode como o seu usuário, sem sudo: no servidor o sudo só libera o docker, e o
+# script chama `sudo docker` sozinho quando o docker não aceita o usuário.
 #
 # O que vai:
 #   - o esquema `public` inteiro (tabelas, view, gatilhos, RLS, GRANTs);
@@ -29,7 +32,7 @@ set -euo pipefail
 trap 'echo "ERRO: o passo da linha $LINENO falhou (mande a saída acima)" >&2' ERR
 cd "$(dirname "$0")/../.."
 RAIZ=$(pwd)
-DC=(docker compose)
+if docker info > /dev/null 2>&1; then DC=(docker compose); else DC=(sudo docker compose); fi
 DB=supabase-db
 
 MODO=inicial; DE=""

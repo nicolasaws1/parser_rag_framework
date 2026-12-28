@@ -471,5 +471,22 @@ levanta("origem que não é a nuvem é recusada",
         lambda: MS.lados_do_ambiente({**nuvem, "SUPABASE_URL": "http://outro:8000"}), "não é o Supabase Cloud")
 levanta("sem a chave do destino", lambda: MS.lados_do_ambiente({**nuvem, "SUPA_SERVICE_KEY": ""}), "SUPA_SERVICE_KEY")
 
+# ── init do banco: ALTER em papel que não existe derruba a primeira subida ──
+import re  # noqa: E402
+USADOS = {"authenticator", "supabase_auth_admin", "supabase_storage_admin"}
+dentro_do_if, soltos, protegidos = False, set(), set()
+for linha in (RAIZ / "deploy/supabase/db/roles.sql").read_text(encoding="utf-8").splitlines():
+    linha = linha.strip()
+    if linha.startswith("\\if"):
+        dentro_do_if = True
+    elif linha.startswith("\\endif"):
+        dentro_do_if = False
+    elif (m := re.match(r"ALTER USER (\w+)", linha)):
+        (protegidos if dentro_do_if else soltos).add(m.group(1))
+ok("roles.sql: sem condição só os três papéis que o compose sobe", soltos == USADOS, str(soltos))
+ok("roles.sql: pgbouncer e funções só se existirem",
+   protegidos == {"pgbouncer", "supabase_functions_admin"}, str(protegidos))
+ok("roles.sql: cada \\if com seu \\endif", not dentro_do_if)
+
 asyncio.run(A._cli.aclose())
 print(f"OK: {feitas} conferências")
