@@ -108,12 +108,20 @@ normalizar() { grep -vE '^(--|\\restrict |\\unrestrict |$)' "$1" || true; }
 # anon e authenticated em toda tabela, view e sequência criada em public. O
 # pg_dump só escreve o que a nuvem TEM, e não manda tirar o que a imagem deu:
 # sem isto, o local fica mais aberto que a nuvem (onde o 007_rls.sql revogou).
-# Tira tudo dos papéis da API e reaplica os GRANT/REVOKE do dump.
+# Tira tudo dos papéis da API e reaplica os GRANT/REVOKE do dump. O mesmo para
+# a permissão padrão (o que uma tabela NOVA ganha ao nascer): na nuvem, o
+# 007_rls.sql fez as futuras tabelas nascerem fechadas; a imagem não.
 sql_permissoes() {
+  local papel tipo
   echo "REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated, service_role;"
   echo "REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon, authenticated, service_role;"
   echo "REVOKE ALL ON ALL ROUTINES IN SCHEMA public FROM anon, authenticated, service_role;"
-  grep -E '^(GRANT|REVOKE) ' "$1" || true
+  for papel in postgres supabase_admin; do
+    for tipo in TABLES SEQUENCES FUNCTIONS; do
+      echo "ALTER DEFAULT PRIVILEGES FOR ROLE $papel IN SCHEMA public REVOKE ALL ON $tipo FROM anon, authenticated, service_role;"
+    done
+  done
+  grep -E '^(GRANT|REVOKE|ALTER DEFAULT PRIVILEGES) ' "$1" || true
 }
 
 # Compara o esquema local com o dado. Diferença de permissão ou de RLS é erro
