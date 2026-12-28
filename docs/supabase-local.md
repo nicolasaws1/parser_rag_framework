@@ -5,6 +5,10 @@ servidor (`squad2@172.28.181.92`, pasta `~/parser_rag_framework`; o home do
 `squad2` lá é `/home/sb100/squad2`). Nenhum plano
 pago do Supabase é necessário depois disso.
 
+**Feito em 28/12/2026.** O site usa o Supabase do servidor desde então. O que
+aconteceu está em "Registro da troca", no fim; o resto deste arquivo fica como
+manual (backup, restauração, migração nova, e a volta, se um dia precisar).
+
 O que o site usa do Supabase, e que vem para cá:
 
 | Peça | Serviço no compose | Na nuvem, em 28/12/2026 |
@@ -120,7 +124,7 @@ sudo docker compose stop api                                   # site fora do ar
 bash deploy/supabase/migrar_banco.sh --so-dados                # dados frescos da nuvem
 sudo docker compose run --rm api python scripts/migrar_storage.py --apagar-sobras
 python3 deploy/supabase/trocar.py local
-sudo docker compose up -d api                                  # site no ar, já no local
+sudo docker compose up -d --force-recreate api                 # site no ar, já no local
 curl -s http://127.0.0.1:8010/api/health                       # a API_PORTA do .env
 sudo docker compose exec api python scripts/conferir_supabase_local.py --pelo-site
 ```
@@ -133,6 +137,8 @@ sudo docker compose exec api python scripts/conferir_supabase_local.py --pelo-si
   nuvem como `NUVEM_SUPABASE_*` e mantém válidos os lotes de extração já
   baixados (`LOTE_SEGREDO`). Guarda uma cópia do `.env` de antes.
 - O `/api/health` tem de responder `"supabase": "ok"` e `"supabase_onde": "local"`.
+  O `--force-recreate` garante que a API releia o `.env`; sem ele, ela pode
+  seguir com o de antes, ainda na nuvem.
   A porta é a `API_PORTA` do `.env` (8010 no servidor; a 8000 de lá é de outro
   serviço e responde "Not Found").
 - O `--pelo-site` repete o teste dos arquivos pelo domínio público, o caminho do
@@ -145,7 +151,7 @@ aparecer), abrir o PDF original, olhar a aba Equipe.
 
 ```bash
 python3 deploy/supabase/trocar.py nuvem
-sudo docker compose up -d api
+sudo docker compose up -d --force-recreate api
 ```
 
 O site volta a ler da nuvem, que ficou parada no momento da troca. **O que for
@@ -158,10 +164,13 @@ horas; depois disso, o caminho é consertar o local.
   script chama `sudo -n docker`, que no servidor não pede senha):
 
   ```bash
-  crontab -e
-  # e acrescente:
-  30 3 * * * cd "$HOME/parser_rag_framework" && bash deploy/supabase/backup.sh >> "$HOME/sb100-backups/backup.log" 2>&1
+  crontab -l 2>/dev/null | grep -q 'deploy/supabase/backup.sh' || ( crontab -l 2>/dev/null; echo '30 3 * * * cd "$HOME/parser_rag_framework" && bash deploy/supabase/backup.sh >> "$HOME/sb100-backups/backup.log" 2>&1' ) | crontab -
+  crontab -l
   ```
+
+  O primeiro comando acrescenta a linha ao cron sem abrir editor (e não
+  duplica se ela já estiver lá); o segundo mostra o cron. A linha começada por
+  `30 3 * * *` é do cron: colada direto no terminal, não faz nada.
 
   Fica em `~/sb100-backups/`, 14 dias. Backup no mesmo disco não protege do
   disco: copie uma pasta para fora de vez em quando
@@ -261,3 +270,31 @@ python scripts/testar_supabase_local.py
 Cobre o gerador de segredos, a troca e a volta do `.env`, a ponte do Storage
 (inclusive os pedidos que ela tem de recusar), as URLs que a API entrega e a
 cópia dos buckets.
+
+## Registro da troca (28/12/2026)
+
+Feita pelo Nicolas no servidor, com o site fora do ar por uns 15 minutos.
+
+- **CPU.** O servidor só tem SSE2. `mysql:8.4` não roda ("CPU does not support
+  x86-64-v2"); todas as imagens do Supabase daqui rodam.
+- **Primeira subida do banco.** O `roles.sql` do compose oficial dava senha a
+  `supabase_functions_admin`, que só existe com as funções; o init caía e o
+  banco ficava pela metade. Corrigido (`7f98e8e`); recomeçou do zero.
+- **Pooler.** O projeto está em `aws-1-sa-east-1.pooler.supabase.com`; o
+  `aws-0-sa-east-1` responde "tenant/user not found". Hoje vem preenchido.
+- **Permissões.** A imagem dá `ALL` a `anon` e `authenticated` em toda tabela
+  de `public`, e a primeira cópia ficou mais aberta que a nuvem: a `anon` lia
+  a view `document_block_counts` (que não passa pela RLS). O `migrar_banco.sh`
+  passou a reaplicar as permissões da nuvem, inclusive a padrão de tabela nova
+  (`3a16e70`, `d1abdd1`), e para se sobrar diferença.
+- **Arquivos.** 8 de 2.670 imagens caíram com "Server disconnected" na
+  primeira passada; a segunda copiou só esses. Hoje cada arquivo tenta 3 vezes.
+- **Na troca**, com a API parada: as 11 tabelas e as 3 contas bateram, o
+  esquema ficou igual ao da nuvem, permissões inclusive, e os buckets bateram
+  (`images` 2.670, `pdfs` 244, amostras byte a byte iguais). Depois:
+  `/api/health` com `"supabase_onde": "local"`, `conferir_supabase_local.py
+  --pelo-site` sem falha, `checar_rls.py` com 401 nas 10 tabelas, e o
+  `audit_log` da nuvem parado em 1.034 linhas (nada gravado lá depois da
+  cópia). Primeiro backup: 1,1 GB.
+- **Ficou para depois:** pausar a nuvem (meados de janeiro de 2027) e trocar
+  a senha do banco da nuvem.

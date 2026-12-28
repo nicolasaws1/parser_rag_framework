@@ -4,7 +4,8 @@ Aponta o site para o Supabase local, ou de volta para o Supabase Cloud.
     python3 deploy/supabase/trocar.py local     # depois da cópia dos dados
     python3 deploy/supabase/trocar.py nuvem     # para voltar, se algo der errado
 
-e em seguida `sudo docker compose up -d api` para a API ler o .env novo.
+e em seguida `sudo docker compose up -d --force-recreate api` para a API ler o
+.env novo.
 
 `local` faz, no .env:
   - SUPABASE_URL vira http://supabase:8000 (o portão interno do compose);
@@ -131,7 +132,7 @@ def main() -> None:
     copia = aplicar(env, a.destino)
     print(f"{env}: agora aponta para o Supabase {'local (http://supabase:8000)' if a.destino == 'local' else 'Cloud'}")
     print(f"cópia do .env de antes: {copia}")
-    print("Para valer: sudo docker compose up -d api")
+    print("Para valer: sudo docker compose up -d --force-recreate api")
 
 
 if __name__ == "__main__":
