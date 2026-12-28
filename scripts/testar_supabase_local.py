@@ -363,6 +363,9 @@ class LadoFalso:
         self.baixadas += 1
         if n.endswith("quebra.jpg"):
             raise RuntimeError("timeout")
+        if n in getattr(self, "cai_uma_vez", set()):
+            self.cai_uma_vez.discard(n)
+            raise RuntimeError("Server disconnected")
         return self.a[b][n][0]
 
     def subir(self, b, arq, dados):
@@ -407,10 +410,17 @@ saida = calado(lambda: ok("--conferir com conteúdo trocado não bate", not MS.r
 ok("--conferir não escreve nada", dest.subidas == 0 and dest.apagadas == ["doc2/pages/p002.jpg"])
 ok("a amostra byte a byte acha o arquivo trocado", "DIFERENTES: doc3.pdf" in saida, saida)
 dest.a["pdfs"]["doc3.pdf"] = orig.a["pdfs"]["doc3.pdf"]
+MS.ESPERA = 0
 orig.a["images"]["doc5/pages/quebra.jpg"] = (b"x", "image/jpeg", "3600")
+antes = orig.baixadas
 saida = calado(lambda: ok("erro de download aparece e não bate", not MS.rodar(orig, dest, amostra=0)))
 ok("lista o arquivo que falhou e segue", "ERRO doc5/pages/quebra.jpg: timeout" in saida, saida)
+ok("tentou 3 vezes antes de desistir", orig.baixadas - antes == MS.TENTATIVAS)
 del orig.a["images"]["doc5/pages/quebra.jpg"]
+orig.a["images"]["doc6/pages/p001.jpg"] = (b"cai", "image/jpeg", "3600")
+orig.cai_uma_vez = {"doc6/pages/p001.jpg"}
+saida = calado(lambda: ok("conexão que cai uma vez: copia na segunda tentativa", MS.rodar(orig, dest, amostra=0)))
+ok("e não lista como erro", "ERRO" not in saida and dest.a["images"]["doc6/pages/p001.jpg"][0] == b"cai", saida)
 dest.op["pdfs"] = {"public": True}
 calado(lambda: MS.rodar(orig, dest, amostra=0))
 ok("bucket com opção diferente é ajustado", dest.op["pdfs"] == orig.op["pdfs"])

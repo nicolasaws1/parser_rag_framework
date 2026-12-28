@@ -93,7 +93,10 @@ def main() -> int:
                     params={"select": "*"})
         total = (r.headers.get("content-range") or "*/?").split("/")[-1]
         ra = cli.get(f"{url}/rest/v1/{t}", headers=h_anon, params={"select": "*", "limit": 1})
-        fechado = ra.status_code in (401, 403) or (ra.status_code == 200 and ra.json() == [])
+        # como na nuvem depois do 007_rls.sql: sem GRANT, o PostgREST responde
+        # 401. Um 200 vazio NÃO serve: a RLS esconde as linhas, mas a view
+        # document_block_counts não passa por ela, e tabela vazia hoje tem dados amanhã
+        fechado = ra.status_code in (401, 403)
         marca(r.status_code in (200, 206) and fechado,
               f"{t}: {total} linhas; anon {'barrado' if fechado else 'LÊ (' + str(ra.status_code) + ')'}")
 

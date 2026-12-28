@@ -156,6 +156,13 @@ def comparar(o: dict[str, Arquivo], d: dict[str, Arquivo]) -> dict[str, list[str
             "sobram": sorted(set(d) - set(o))}
 
 
+# Uma conexão que cai no meio ("Server disconnected") é comum numa cópia de
+# milhares de arquivos. Cada arquivo tenta de novo antes de entrar nos erros;
+# subir de novo não duplica nada (upsert).
+TENTATIVAS = 3
+ESPERA = 2.0          # segundos, vezes o número da tentativa
+
+
 def copiar(origem: Lado, destino: Lado, bucket: str, nomes: list[str],
            arqs: dict[str, Arquivo], paralelo: int) -> list[tuple[str, str]]:
     erros: list[tuple[str, str]] = []
@@ -163,9 +170,16 @@ def copiar(origem: Lado, destino: Lado, bucket: str, nomes: list[str],
     t0 = time.time()
 
     def um(nome: str) -> int:
-        dados = origem.baixar(bucket, nome)
-        destino.subir(bucket, arqs[nome], dados)
-        return len(dados)
+        for tentativa in range(1, TENTATIVAS + 1):
+            try:
+                dados = origem.baixar(bucket, nome)
+                destino.subir(bucket, arqs[nome], dados)
+                return len(dados)
+            except Exception:
+                if tentativa == TENTATIVAS:
+                    raise
+                time.sleep(ESPERA * tentativa)
+        raise AssertionError("inalcançável")
 
     with ThreadPoolExecutor(paralelo) as ex:
         futuros = {ex.submit(um, n): n for n in nomes}

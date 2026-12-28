@@ -88,12 +88,18 @@ sudo docker compose run --rm api python scripts/migrar_storage.py
 sudo docker compose run --rm api python scripts/conferir_supabase_local.py
 ```
 
-- `migrar_banco.sh` pede a conexão do banco da nuvem (painel do Supabase >
-  **Connect** > **Session pooler** > View parameters: host, porta 5432,
-  usuário `postgres.<projeto>` e a senha do banco). A senha não aparece na tela
-  e não vai para argumento nem arquivo. Se ninguém souber a senha, **Database >
-  Settings > Reset database password** troca só ela: o site usa as chaves da
-  API, não a senha, e não é afetado. Na nuvem, o script só lê.
+- `migrar_banco.sh` pede a conexão do banco da nuvem. Host
+  (`aws-1-sa-east-1.pooler.supabase.com`), porta e usuário (`postgres.` + o
+  código do projeto, tirado do `.env`) já vêm preenchidos: é só Enter. Depois,
+  a senha do banco, que não aparece na tela e não vai para argumento nem
+  arquivo. Se ninguém souber a senha, **Database > Settings > Reset database
+  password** troca só ela: o site usa as chaves da API, não a senha, e não é
+  afetado. Na nuvem, o script só lê.
+- Ele também confere que as permissões (os `GRANT`) ficaram iguais às da nuvem.
+  A imagem do Supabase dá tudo a `anon` e `authenticated` em tabela nova, e o
+  script desfaz isso; se ainda sobrar diferença, ele para e diz para não trocar.
+  `bash deploy/supabase/migrar_banco.sh --permissoes` refaz só as permissões no
+  banco local, sem conectar na nuvem (para uma cópia feita antes desse ajuste).
 - `migrar_storage.py` baixa os ~1,1 GB dos dois buckets e sobe no local. Pode
   interromper e rodar de novo: o que já subiu não sobe outra vez.
 - `conferir_supabase_local.py` testa o local como o site usa: login (com uma

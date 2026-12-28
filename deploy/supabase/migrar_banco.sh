@@ -4,12 +4,15 @@
 #   bash deploy/supabase/migrar_banco.sh              # 1ª vez: esquema + dados
 #   bash deploy/supabase/migrar_banco.sh --so-dados   # na troca: dados frescos
 #   bash deploy/supabase/migrar_banco.sh --de PASTA   # restaurar um backup.sh
+#   bash deploy/supabase/migrar_banco.sh --permissoes # só refaz os GRANTs da nuvem
 #
 # Rode como o seu usuário, sem sudo: no servidor o sudo só libera o docker, e o
 # script chama `sudo docker` sozinho quando o docker não aceita o usuário.
 #
 # O que vai:
-#   - o esquema `public` inteiro (tabelas, view, gatilhos, RLS, GRANTs);
+#   - o esquema `public` inteiro (tabelas, view, gatilhos, RLS, GRANTs). As
+#     permissões ficam IGUAIS às da nuvem: a imagem do Supabase dá ALL a anon e
+#     authenticated em toda tabela nova de public, e isso é desfeito aqui;
 #   - os dados de todas as tabelas de `public`;
 #   - auth.users e auth.identities: as contas, com o hash da senha. Ninguém
 #     precisa trocar a senha; só entrar de novo, porque a sessão antiga não vale.
@@ -40,6 +43,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --so-dados) MODO=dados ;;
     --de) DE="${2:?--de precisa da pasta}"; shift ;;
+    --permissoes) MODO=permissoes ;;
     -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
     *) echo "opção desconhecida: $1" >&2; exit 2 ;;
   esac
@@ -99,6 +103,40 @@ select n.nspname || '.' || c.relname || '|' ||
 # pg_dump do esquema sem as linhas que mudam a cada execução
 normalizar() { grep -vE '^(--|\\restrict |\\unrestrict |$)' "$1" || true; }
 
+# Permissões iguais às do esquema dado. A imagem do Supabase tem permissão
+# padrão (ALTER DEFAULT PRIVILEGES de supabase_admin e postgres) que dá ALL a
+# anon e authenticated em toda tabela, view e sequência criada em public. O
+# pg_dump só escreve o que a nuvem TEM, e não manda tirar o que a imagem deu:
+# sem isto, o local fica mais aberto que a nuvem (onde o 007_rls.sql revogou).
+# Tira tudo dos papéis da API e reaplica os GRANT/REVOKE do dump.
+sql_permissoes() {
+  echo "REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated, service_role;"
+  echo "REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon, authenticated, service_role;"
+  echo "REVOKE ALL ON ALL ROUTINES IN SCHEMA public FROM anon, authenticated, service_role;"
+  grep -E '^(GRANT|REVOKE) ' "$1" || true
+}
+
+# Compara o esquema local com o dado. Diferença de permissão ou de RLS é erro
+# (retorna 1); o resto (dono, ordem) só é mostrado.
+conferir_esquema() {
+  local referencia=$1
+  local_dump --schema-only --schema=public --quote-all-identifiers --no-publications \
+    --no-subscriptions --no-security-labels > "$PASTA/esquema_local.sql"
+  if diff <(normalizar "$referencia") <(normalizar "$PASTA/esquema_local.sql") \
+       > "$PASTA/esquema.diff"; then
+    echo "   esquema: igual ao da nuvem, permissões inclusive"
+    return 0
+  fi
+  if grep -qE '^[<>] (GRANT|REVOKE|ALTER DEFAULT PRIVILEGES|CREATE POLICY|ALTER TABLE .*ROW LEVEL SECURITY)' \
+       "$PASTA/esquema.diff"; then
+    echo "   esquema: PERMISSÕES diferentes das da nuvem (primeiras linhas; inteiro em $PASTA/esquema.diff)"
+    head -20 "$PASTA/esquema.diff" | sed 's/^/     /'
+    return 1
+  fi
+  echo "   esquema: permissões iguais; outras diferenças (inteiro em $PASTA/esquema.diff):"
+  head -20 "$PASTA/esquema.diff" | sed 's/^/     /'
+}
+
 # ── conferências antes de mexer ──────────────────────────────────────────────
 passo "conferindo o Supabase local"
 [[ -f .env ]] || falha "rode na pasta do repositório, onde fica o .env"
@@ -124,6 +162,27 @@ if [[ $MODO == dados && $tabelas_locais == 0 ]]; then
 fi
 echo "   ok ($tabelas_locais tabelas em public, $contas_locais contas)"
 
+BASE="${SB100_BACKUPS:-$(dirname "$RAIZ")/sb100-backups}"
+
+# ── só permissões: refaz os GRANTs da nuvem no banco local, sem conectar nela ──
+if [[ $MODO == permissoes ]]; then
+  [[ $tabelas_locais != 0 ]] || falha "o banco local está vazio: rode primeiro sem opção"
+  REFERENCIA="$BASE/referencia/esquema_nuvem.sql"
+  [[ -s $REFERENCIA ]] || falha "não achei $REFERENCIA (é gravado na primeira cópia)."
+  PASTA="$BASE/permissoes-$(date +%Y%m%d-%H%M%S)"
+  mkdir -p "$PASTA"; chmod 700 "$PASTA"; umask 077
+  passo "permissões iguais às da nuvem (de $REFERENCIA)"
+  sql_permissoes "$REFERENCIA" > "$PASTA/permissoes.sql"
+  local_sql_arquivo "$PASTA/permissoes.sql" -q --single-transaction -f - \
+    || falha "não aplicou (nada mudou: era uma transação só). O erro está acima."
+  local_sql -q -c "NOTIFY pgrst, 'reload schema'" >/dev/null
+  echo "   aplicado"
+  conferir_esquema "$REFERENCIA" || falha "as permissões continuam diferentes. Mande a saída acima."
+  echo
+  echo "permissões iguais às da nuvem."
+  exit 0
+fi
+
 # ── de onde vêm os dados ─────────────────────────────────────────────────────
 if [[ -n $DE ]]; then
   PASTA=$(cd "$DE" && pwd)
@@ -132,16 +191,31 @@ if [[ -n $DE ]]; then
   done
   passo "restaurando de $PASTA"
 else
-  PASTA="${SB100_BACKUPS:-$(dirname "$RAIZ")/sb100-backups}/migracao-$(date +%Y%m%d-%H%M%S)"
+  PASTA="$BASE/migracao-$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$PASTA"; chmod 700 "$(dirname "$PASTA")" "$PASTA"; umask 077
 
   passo "conexão com o banco do Supabase Cloud"
   echo "   No painel: Connect > Session pooler > View parameters."
   echo "   (a senha é a do banco; se ninguém souber, Database > Settings > Reset password"
   echo "    não afeta o site, que usa as chaves da API, não a senha)"
-  read -rp "   host (ex.: aws-0-sa-east-1.pooler.supabase.com): " NUVEM_HOST
+  # padrões: o pooler do projeto e o usuário tirado do endereço no .env
+  HOST_PADRAO=${NUVEM_POOLER:-aws-1-sa-east-1.pooler.supabase.com}
+  # (`sed -n 1p` e não `head -1`: com pipefail, o head fechando cedo derrubaria o script)
+  REF=$(sed -nE 's#^NUVEM_SUPABASE_URL=["'"'"']?https://([a-z0-9]+)\.supabase\.co.*#\1#p' .env | sed -n 1p)
+  [[ -n $REF ]] || REF=$(sed -nE 's#^SUPABASE_URL=["'"'"']?https://([a-z0-9]+)\.supabase\.co.*#\1#p' .env | sed -n 1p)
+  USUARIO_PADRAO=${REF:+postgres.$REF}
+  read -rp "   host [$HOST_PADRAO]: " NUVEM_HOST; NUVEM_HOST=${NUVEM_HOST:-$HOST_PADRAO}
   read -rp "   porta [5432]: " NUVEM_PORTA; NUVEM_PORTA=${NUVEM_PORTA:-5432}
-  read -rp "   usuário (ex.: postgres.abcdefghijklmnop): " NUVEM_USUARIO
+  read -rp "   usuário [${USUARIO_PADRAO:-postgres.<código do projeto>}]: " NUVEM_USUARIO
+  NUVEM_USUARIO=${NUVEM_USUARIO:-$USUARIO_PADRAO}
+  # antes de pedir a senha: uma senha digitada no lugar do host iria parar numa
+  # consulta de DNS
+  [[ $NUVEM_HOST =~ ^[A-Za-z0-9.-]+$ ]] \
+    || falha "o host tem caracteres que um endereço não tem (foi a senha?). Nada foi enviado."
+  [[ $NUVEM_PORTA =~ ^[0-9]+$ ]] || falha "a porta tem de ser um número (5432)."
+  [[ -n $NUVEM_USUARIO ]] || falha "falta o usuário: postgres.<código do projeto>."
+  [[ $NUVEM_USUARIO =~ ^[A-Za-z0-9._-]+$ ]] \
+    || falha "o usuário tem caracteres que um usuário não tem (foi a senha?). Nada foi enviado."
   read -rsp "   senha do banco (não aparece): " NUVEM_SENHA; echo
   versao=$(nuvem psql -X -At -c "select current_setting('server_version')") \
     || falha "não conectou na nuvem. Confira host, porta (5432, não 6543), usuário e senha."
@@ -247,6 +321,7 @@ SQL
   else
     cat "$PASTA/esquema.sql"
   fi
+  sql_permissoes "$PASTA/esquema.sql"
   cat "$PASTA/dados.sql"
 } > "$PASTA/restaurar.sql"
 
@@ -287,23 +362,21 @@ extras=$(comm -13 <(cut -d'|' -f1 "$PASTA/contagens.txt" | sort) \
                   <(cut -d'|' -f1 "$PASTA/contagens_local.txt" | grep -v '^storage\.' | sort) || true)
 [[ -n $extras ]] && { echo "   tabelas só no local: $extras"; difere=1; }
 
-if [[ $MODO == inicial && -z $DE ]]; then
-  local_dump --schema-only --schema=public --quote-all-identifiers --no-publications \
-    --no-subscriptions --no-security-labels > "$PASTA/esquema_local.sql"
-  if diff <(normalizar "$PASTA/esquema_nuvem.sql") <(normalizar "$PASTA/esquema_local.sql") \
-       > "$PASTA/esquema.diff"; then
-    echo "   esquema: igual ao da nuvem"
-  else
-    # informativo: dono e permissão padrão podem variar sem importar para o site
-    echo "   esquema: há diferenças (primeiras linhas abaixo, inteiro em $PASTA/esquema.diff)"
-    head -20 "$PASTA/esquema.diff" | sed 's/^/     /'
+permissao_difere=0
+if [[ -z $DE ]]; then
+  conferir_esquema "$PASTA/esquema_nuvem.sql" || permissao_difere=1
+  if [[ $MODO == inicial ]]; then
+    mkdir -p "$(dirname "$REFERENCIA")"
+    cp "$PASTA/esquema_nuvem.sql" "$REFERENCIA"
   fi
-  mkdir -p "$(dirname "$REFERENCIA")"
-  cp "$PASTA/esquema_nuvem.sql" "$REFERENCIA"
 fi
 
 echo
 echo "pasta desta cópia: $PASTA"
+if [[ $permissao_difere == 1 ]]; then
+  echo "As PERMISSÕES do local não são as da nuvem: não faça a troca. Mande a saída."
+  exit 1
+fi
 if [[ $difere == 1 ]]; then
   echo "Há diferença de linhas. No ensaio, com o site no ar, audit_log pode crescer"
   echo "entre a cópia e a contagem. Na troca, com a API parada, tudo tem de bater."
