@@ -430,6 +430,31 @@ def _md(paginas: list[dict], titulo: str) -> str:
     return "\n".join(linhas)
 
 
+def artigo(sb, pdf_id: str) -> dict | None:
+    """O artigo inteiro para mostrar a quem pesquisou: None se o documento não existe,
+    `markdown` vazio se ainda não foi extraído.
+
+    Sai dos mesmos blocos que viram trecho, com a edição manual por cima. O
+    `pdfs.markdown` não serve: ele guarda a extração original, e em documento
+    corrigido na tela o artigo mostrado seria diferente do trecho encontrado."""
+    p = sb.table("pdfs").select("id,pdf_file,total_pages").eq("id", pdf_id).execute().data
+    if not p:
+        return None
+    m = (sb.table("article_metadata").select("title,authors,year,doi,journal")
+         .eq("pdf_id", pdf_id).execute().data or [{}])[0]
+    paginas, origem = paginas_do_documento(sb, pdf_id)
+    titulo = m.get("title") or p[0]["pdf_file"].removesuffix(".pdf")
+    figuras = [{"pagina": pg["n"], "tipo": b.get("tipo"), "legenda": b.get("caption") or None,
+                "imagem": b["fig"]}
+               for pg in paginas for b in sorted(pg["blocos"], key=chunker._ordem)
+               if b.get("tipo") in chunker.TIPOS_FIGURA and b.get("fig")]
+    return {"pdf_id": pdf_id, "arquivo": p[0]["pdf_file"], "titulo": titulo,
+            "autores": m.get("authors") or "", "ano": str(m.get("year") or ""),
+            "doi": m.get("doi") or "", "periodico": m.get("journal") or "",
+            "total_paginas": p[0]["total_pages"], "origem_texto": origem,
+            "markdown": _md(paginas, titulo) if paginas else "", "figuras": figuras}
+
+
 def _utc(quando: str | None) -> str:
     """extracted_at é "timestamp" sem fuso, gravado em UTC pelo servidor: diz isso no texto."""
     if not quando:

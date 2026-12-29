@@ -73,11 +73,11 @@ sem Cloudflare e sem abrir porta nenhuma para a internet**. É o melhor jeito de
 provar que funciona antes de pedir qualquer coisa a quem administra.
 
 O detalhe que morde: o Caddy só responde para o hostname que está no `.env`.
-Com `DOMINIO=localhost`, acessar `https://10.147.20.5` de outra máquina não casa
+Com `DOMINIO=localhost`, acessar `https://IP_ZEROTIER` de outra máquina não casa
 com nenhum site e o Caddy devolve erro. Ponha o IP ZeroTier do servidor:
 
 ```bash
-DOMINIO=10.147.20.5
+DOMINIO=IP_ZEROTIER
 ```
 
 O Caddy emite certificado interno para endereço IP, então isso funciona.
@@ -95,7 +95,7 @@ O navegador vai avisar do certificado; é o certificado interno do Caddy, e o
 aviso é esperado. Para confirmar por linha de comando:
 
 ```bash
-curl -k https://10.147.20.5/api/health
+curl -k https://IP_ZEROTIER/api/health
 ```
 
 > Chegar pelo ZeroTier também reforça a opção do túnel `cloudflared`: se ninguém
@@ -171,7 +171,7 @@ Só depois de os três passarem é que faz sentido pedir o domínio.
 
 ## Colocar num domínio (`sb100.optin.com.br`)
 
-**O servidor não tem IP público.** As interfaces são `172.26.0.10` (privada) e
+**O servidor não tem IP público.** As interfaces são uma de rede privada e
 duas de ZeroTier. Um registro DNS não tem para onde apontar, então abrir a 443
 não resolve: o caminho é o **túnel `cloudflared`**.
 
@@ -252,11 +252,10 @@ recuperação não voltam: é preciso gerar outras na aba Vetorização e reenvi
 
 ## O que mordeu no primeiro deploy (2026-08-15)
 
-Ficou de pé no servidor `sb100`, com Docker snap e sudo restrito a
-`/snap/bin/docker`. Três coisas surpreenderam:
+Ficou de pé no servidor do projeto, com Docker instalado por snap. Três coisas surpreenderam:
 
 **Bind mount do snap funcionou.** A previsão era que o Docker snap não montasse
-arquivo de `/home/sb100/squad2` (home aninhado, e o confinamento só enxerga
+arquivo de um home aninhado, como `/home/grupo/usuario` (o confinamento só enxerga
 `/home/<usuário>`). Monta. Nenhuma mudança foi necessária.
 
 **TLS por IP quebra sem `default_sni`.** Cliente que acessa `https://<IP>` não

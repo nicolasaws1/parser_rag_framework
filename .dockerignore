@@ -11,6 +11,7 @@ venv/
 .ipynb_checkpoints/
 extractor/          # roda no lado com GPU, não entra na imagem da API
 docs/
+privado/
 supabase/
 deploy/certs/       # chave privada nunca vai para dentro da imagem
 *.md

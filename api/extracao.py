@@ -27,6 +27,7 @@ import hmac
 import io
 import json
 import os
+import threading
 import time
 import zipfile
 from datetime import datetime
@@ -390,6 +391,28 @@ def blocos_da_edicao(sb, pdf_id: str, blocos: list) -> list:
     return fora
 
 
+# o MuPDF não foi feito para várias threads, e o FastAPI atende cada pedido numa
+_mupdf = threading.Lock()
+
+
+def pagina_do_pdf(dados: bytes, n: int) -> bytes:
+    """Só a página `n` (a partir de 1), como PDF: é a página original, com o texto
+    selecionável, não uma imagem dela. IndexError se o PDF não tem essa página;
+    ValueError se ele não abre."""
+    with _mupdf:
+        try:
+            pdf = fitz.open(stream=dados, filetype="pdf")
+        except Exception as e:
+            raise ValueError(f"o arquivo não abre como PDF: {e}") from e
+        with pdf, fitz.open() as so:
+            if pdf.needs_pass:
+                raise ValueError("o PDF tem senha")
+            if not 1 <= n <= pdf.page_count:
+                raise IndexError(f"o documento tem {pdf.page_count} página(s)")
+            so.insert_pdf(pdf, from_page=n - 1, to_page=n - 1)
+            return so.tobytes(garbage=4, deflate=True)
+
+
 def recortar(pagina: fitz.Page, bbox: list[float]) -> bytes:
     x0, y0, x1, y1 = bbox
     r = pagina.rect
@@ -399,9 +422,10 @@ def recortar(pagina: fitz.Page, bbox: list[float]) -> bytes:
         min(r.x1, r.x0 + (x1 + MARGEM_FIGURA) * r.width),
         min(r.y1, r.y0 + (y1 + MARGEM_FIGURA) * r.height),
     )
-    pix = pagina.get_pixmap(matrix=fitz.Matrix(ESCALA_FIGURA, ESCALA_FIGURA), clip=caixa)
-    # tobytes e não pil_save: pil_save exige o Pillow, que a imagem do site não tem
-    return pix.tobytes("jpeg", jpg_quality=88)
+    with _mupdf:
+        pix = pagina.get_pixmap(matrix=fitz.Matrix(ESCALA_FIGURA, ESCALA_FIGURA), clip=caixa)
+        # tobytes e não pil_save: pil_save exige o Pillow, que a imagem do site não tem
+        return pix.tobytes("jpeg", jpg_quality=88)
 
 
 def gerar_figuras(sb, pdf_id: str, pdf_file: str, refazer: bool = False,

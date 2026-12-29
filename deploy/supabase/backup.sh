@@ -14,7 +14,7 @@
 #   crontab -l 2>/dev/null | grep -q 'deploy/supabase/backup.sh' || ( crontab -l 2>/dev/null; echo '30 3 * * * cd "$HOME/parser_rag_framework" && bash deploy/supabase/backup.sh >> "$HOME/sb100-backups/backup.log" 2>&1' ) | crontab -
 #
 # Backup no mesmo disco não protege do disco. Copie de vez em quando para fora:
-#   scp -r squad2@172.28.181.92:sb100-backups/<pasta> .
+#   scp -r USUARIO@SERVIDOR:sb100-backups/<pasta> .
 #
 # Para restaurar (num Supabase local zerado, ver docs/supabase-local.md):
 #   bash deploy/supabase/migrar_banco.sh --de ../sb100-backups/<pasta>

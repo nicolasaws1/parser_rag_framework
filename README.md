@@ -246,7 +246,7 @@ Na aba **Vetorização**, o bloco **4. API de recuperação** mostra os endereç
 | Endereço | O que faz | Cabeçalho |
 |---|---|---|
 | `/api/qdrant` | encontra os trechos. É o Qdrant com as mesmas rotas dele, só para consulta: o `qdrant-client` funciona apontado para cá | `api-key` |
-| `/api/rag` | a partir do trecho, devolve a seção do artigo e as imagens, do Redis | `X-RAG-Token` |
+| `/api/rag` | a partir do trecho, devolve a seção do artigo, as imagens, a página do PDF original e o artigo inteiro | `X-RAG-Token` |
 
 Um admin gera ali a **chave de acesso**, uma por pessoa ou sistema, e revoga quando quiser. Ela só serve para leitura, aparece inteira uma única vez (o Redis guarda o sha256) e cada criação ou revogação fica no histórico.
 
@@ -267,7 +267,11 @@ f = filhos[0]
 pais[f["pai_id"]]["texto"]        # a seção; também secao, paginas, tabelas, figuras, documento
 figura = requests.get(f"{SITE}/api/rag/imagem/{f['figura']}", headers=H).content          # se tipo == "figura"
 pagina = requests.get(f"{SITE}/api/rag/pagina/{f['pdf_id']}/{f['pagina_pdf']}", headers=H).content
+pdf    = requests.get(f"{SITE}/api/rag/pdf/{f['pdf_id']}", params={"pagina": f["pagina_pdf"]}, headers=H).content
+artigo = requests.get(f"{SITE}/api/rag/artigo/{f['pdf_id']}", headers=H).json()   # markdown, titulo, autores, figuras
 ```
+
+`/pdf` devolve o arquivo que a curadoria aprovou, do bucket; com `pagina`, só aquela página, recortada na hora e com o texto selecionável. `/artigo` monta o markdown dos mesmos blocos que viraram trecho, com a edição manual por cima (`pdfs.markdown` guarda a extração original e não serve para isso).
 
 As rotas de imagem devolvem só os bytes (JPEG ou PNG). O cabeçalho `X-Origem` diz se veio do `redis` ou do `bucket`.
 
@@ -288,6 +292,7 @@ api/                         API FastAPI (servidor sem GPU)
   chunker.py                 fatiamento (1024 caracteres, 20% de sobreposição, tabela e figura inteiras)
   vetorizacao.py             coleções do Qdrant, pacote para a GPU, conferência/gravação dos vetores
   redis_rag.py               Redis: pais (seções dos artigos) e cópia rápida das imagens do bucket
+  documentacao/              texto das abas APIs e Banco de dados (fora do git)
 front/
   index.html                 site de inspeção (HTML + CSS + JS num arquivo só, sem build)
 extractor/                   extração (precisa de GPU)
@@ -322,6 +327,9 @@ scripts/                     operação do acervo e do banco
   carregar_redis.py          carrega as imagens no Redis e confere os pais (roda no servidor)
   limpar_orfaos.py           lista as imagens do bucket que nada no banco cita (páginas, recortes e edições); --apagar remove
   testar_orfaos.py           testa o que o limpar_orfaos.py mantém e remove (sem rede)
+  testar_documento_rag.py    testa as rotas do PDF original e do artigo inteiro (sem rede)
+  testar_portas.py           tenta abrir todas as rotas sem login e com o cargo errado (sem rede)
+  testar_abas_docs.py        confere se as abas APIs e Banco de dados batem com as rotas e as migrações (sem rede)
   checar_tudo.py             roda todas as conferências e devolve um veredito
   checar_rls.py, checar_deploy.py, testar_acesso.py, diag_supabase.py, inspect_schema.py
   criar_usuario.py           cria usuário no Supabase Auth pela linha de comando
@@ -408,17 +416,19 @@ VM do GCP, o [guia](docs/guia-vm-gcp.md) instala tudo com um script.
 
 ## API
 
-Todas as rotas exigem login, exceto `/api/health` e `/api/health/vivo`. A documentação interativa fica em `/docs` quando a API está no ar.
+Todas as rotas exigem login ou chave, exceto `/api/health`, `/api/health/vivo` e as duas do próprio login. `python scripts/testar_portas.py` confere isso rota por rota. `/docs`, `/redoc` e `/openapi.json` ficam fechados, porque listam as rotas para quem não fez login. Para usar na sua máquina, suba a API com `API_DOCS=1`.
+
+No site, só para admin, a aba **APIs** explica cada rota (o que faz, de onde vem o dado, o que mandar e quem pode usar) e a aba **Banco de dados** explica cada tabela e coluna. O texto das duas fica em `api/documentacao/`, uma pasta fora do git (o repositório é público) que é copiada à mão para o servidor. Quem entrega é `GET /api/documentacao/{aba}`, que exige o cargo admin. Ao criar uma rota ou uma coluna, atualize ali: `python scripts/testar_abas_docs.py` aponta o que faltar.
 
 | Grupo | Rotas principais |
 |---|---|
 | Documentos | `GET /api/documents`, `GET /api/document/{id}`, `GET /api/document/{id}/pagina/{n}`, `GET /api/document/{id}/pdf` |
 | Edição | `GET`, `PUT`, `DELETE /api/document/{id}/edicao` |
-| Auditoria | `POST`, `GET /api/log` (o autor vem do token, não do cliente) |
+| Auditoria | `POST /api/log` (o autor vem do token, não do cliente), `GET /api/log` (só admin) |
 | Extração | `POST /api/document/{id}/extrair`, `GET /api/fila`, `POST /api/worker/heartbeat`, `GET /api/worker` |
 | Extração por pacote | `GET /api/extracao/lote`, `GET /api/extracao/notebook.ipynb`, `POST /api/extracao/conferir`, `POST /api/extracao/upload` |
 | Vetorização | `GET`, `POST /api/vetorizacao/colecoes`, `GET /api/vetorizacao/documentos`, `POST /api/vetorizacao/pacote`, `GET /api/vetorizacao/notebook.ipynb`, `GET /api/vetorizacao/pendentes`, `POST /api/vetorizacao/confirmar`, `POST /api/vetorizacao/conferir`, `POST /api/vetorizacao/upload`, `GET /api/vetorizacao/capacidade`, `POST /api/vetorizacao/no-site`, `POST /api/vetorizacao/graficos`, `POST /api/vetorizacao/qdrant/chave` (só admin) |
-| RAG | `GET`, `POST /api/qdrant/{rota do Qdrant}` (só consulta), `POST /api/rag/pais`, `GET /api/rag/pai/{id}`, `GET /api/rag/imagem/{caminho}`, `GET /api/rag/pagina/{pdf_id}/{n}`, `GET /api/rag/situacao`, `GET`, `POST /api/rag/chaves`, `DELETE /api/rag/chaves/{id}` (chaves: só admin) |
+| RAG | `GET`, `POST /api/qdrant/{rota do Qdrant}` (só consulta), `POST /api/rag/pais`, `GET /api/rag/pai/{id}`, `GET /api/rag/imagem/{caminho}`, `GET /api/rag/pagina/{pdf_id}/{n}`, `GET /api/rag/pdf/{pdf_id}?pagina=N`, `GET /api/rag/artigo/{pdf_id}`, `GET /api/rag/situacao`, `GET`, `POST /api/rag/chaves`, `DELETE /api/rag/chaves/{id}` (chaves: só admin) |
 | Curadoria | `GET /api/curadoria/ultima`, `POST /api/curadoria/sincronizar` |
 | Equipe | `POST /api/auth/login`, `GET`, `PATCH /api/auth/eu`, `GET`, `POST /api/equipe`, `PATCH`, `DELETE /api/equipe/{uid}` |
 | Análise de figuras | `GET /api/avaliacao-figuras/fila`, `GET /api/avaliacao-figuras/figura`, `GET /api/avaliacao-figuras/pagina`, `GET /api/avaliacao-figuras/pdf`, `PUT /api/avaliacao-figuras/minha`, `GET /api/avaliacao-figuras/todas` (só admin) |
@@ -462,7 +472,6 @@ No Supabase, `document.md` vai para `pdfs.markdown`, cada bloco vira uma linha d
 - [`docs/guia-vm-gcp.md`](docs/guia-vm-gcp.md): extrair e vetorizar numa VM com GPU do GCP, do zero.
 - [`docs/infra-gcp.md`](docs/infra-gcp.md): o que a VM do GCP precisa (GPU, disco, imagem, rede) e a subida automática.
 - [`docs/supabase-local.md`](docs/supabase-local.md): tirar o Supabase da nuvem e rodar no servidor (cópia dos dados, troca, volta e backup).
-- [`docs/servidor-local.md`](docs/servidor-local.md): o levantamento de agosto que antecedeu essa mudança.
 
 ## Status e próximos passos
 

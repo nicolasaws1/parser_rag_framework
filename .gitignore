@@ -48,6 +48,12 @@ secrets*
 *.pem
 *.key
 
+# ─────── Só da equipe: este repositório é público ───────
+# endereço e acesso do servidor, pendências de segurança
+privado/
+# texto das abas APIs e Banco de dados (só admin); vai para o servidor por scp
+api/documentacao/
+
 # ─────── Claude Code (estado transitório) ───────
 .claude/worktrees/
 

@@ -631,6 +631,64 @@
   .avf-chk{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:#333;cursor:pointer;}
   .avf-chk input{accent-color:var(--verde);width:15px;height:15px;margin:0;}
   @media (max-width:1100px){ .avf-grade{grid-template-columns:1fr;height:auto;} .avf-visor{height:72vh;} .avf-lado{min-height:560px;} }
+  /* ── abas APIs e Banco de dados ── */
+  .sb-nav{overflow-y:auto;min-height:0;}
+  .doc-txt{font-size:13.5px;line-height:1.65;color:#333;max-width:820px;}
+  .doc-txt+.doc-txt{margin-top:8px;}
+  .doc-c code,.doc-c pre{font-family:'Roboto Mono',ui-monospace,Consolas,monospace;}
+  .doc-c code{font-size:.92em;background:var(--cinza-bg);border:1px solid var(--borda);border-radius:5px;padding:0 4px;overflow-wrap:anywhere;}
+  .doc-pre{background:var(--cinza-bg);border:1px solid var(--borda);border-radius:10px;padding:12px 14px;font-size:12px;line-height:1.6;overflow-x:auto;white-space:pre;margin-top:8px;}
+  .doc-ir{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 20px;}
+  .doc-ir button,.doc-f{padding:6px 13px;border:1px solid var(--borda);border-radius:18px;background:#fff;font-family:inherit;font-size:12.5px;font-weight:500;color:#333;cursor:pointer;}
+  .doc-ir button:hover,.doc-f:hover{border-color:var(--verde);color:var(--verde);}
+  .doc-f.ativo{background:var(--verde);border-color:var(--verde);color:#fff;}
+  .doc-c button:focus-visible,.doc-c summary:focus-visible,.doc-er g:focus-visible{outline:2px solid var(--verde);outline-offset:2px;}
+  .doc-fluxo{display:grid;grid-template-columns:1fr 34px .8fr 34px 1.5fr;align-items:center;margin-top:14px;}
+  .doc-fluxo-col{display:grid;gap:8px;}
+  .doc-fluxo-tit{font-size:12px;font-weight:700;color:var(--cinza);}
+  .doc-cx{border:1px solid var(--borda);border-radius:10px;padding:9px 12px;font-size:12.5px;line-height:1.45;background:#fff;}
+  .doc-cx b{display:block;font-size:13px;}
+  .doc-cx.centro{background:var(--verde);border-color:var(--verde);color:#fff;padding:20px 14px;text-align:center;}
+  .doc-seta{color:var(--verde);text-align:center;font-size:20px;}
+  .doc-duas{grid-template-columns:1fr 1fr;}
+  .doc-tab{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:10px;}
+  .doc-tab th{text-align:left;font-size:12px;color:var(--cinza);font-weight:700;padding:6px 10px 6px 0;border-bottom:1px solid var(--borda);white-space:nowrap;}
+  .doc-tab td{padding:8px 10px 8px 0;border-bottom:1px solid #f0f0f0;vertical-align:top;line-height:1.55;}
+  .doc-rola{overflow-x:auto;}
+  .doc-grupo{margin-top:22px;} .doc-grupo h4{font-size:14px;} .doc-grupo>p{margin:3px 0 10px;}
+  .doc-item{border:1px solid var(--borda);border-radius:10px;background:#fff;margin-bottom:8px;}
+  .doc-item>summary{list-style:none;cursor:pointer;padding:10px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-radius:10px;}
+  .doc-item>summary::-webkit-details-marker{display:none;}
+  .doc-item>summary:hover{background:var(--cinza-bg);}
+  .doc-item>summary::after{content:"";width:7px;height:7px;border-right:2px solid var(--cinza);border-bottom:2px solid var(--cinza);transform:rotate(45deg);margin:0 4px 3px auto;flex:none;}
+  .doc-item[open]>summary::after{transform:rotate(-135deg);margin-bottom:-3px;}
+  .doc-rota-p{flex:1 1 300px;min-width:0;} .doc-rota-p code{background:none;border:none;padding:0;font-size:12.5px;font-weight:500;}
+  .doc-rota-p span{display:block;font-size:13px;color:#333;line-height:1.5;margin-top:1px;}
+  .doc-m{font-size:11px;font-weight:700;border-radius:6px;padding:3px 0;width:58px;text-align:center;flex:none;}
+  .doc-m.GET{background:#e8f5ec;color:#1E5B31;} .doc-m.POST{background:#e8f1fd;color:#1257a6;}
+  .doc-m.PUT,.doc-m.PATCH{background:#fff3d6;color:#8a5200;} .doc-m.DELETE{background:#fdecec;color:#b42318;}
+  .doc-v{font-size:11.5px;font-weight:500;border:1px solid var(--borda);border-radius:12px;padding:2px 9px;color:#333;white-space:nowrap;}
+  .doc-corpo{padding:4px 16px 16px;border-top:1px solid var(--borda);}
+  .doc-dl{display:grid;grid-template-columns:130px 1fr;gap:9px 14px;font-size:13px;line-height:1.6;margin-top:10px;}
+  .doc-dl dt{font-weight:700;color:var(--cinza);} .doc-dl dd{min-width:0;}
+  .doc-aviso{background:var(--laranja-bg);border-radius:8px;padding:9px 12px;font-size:12.5px;line-height:1.6;margin-top:10px;color:#5c3a00;}
+  .doc-sub{font-size:13px;font-weight:700;margin-top:18px;}
+  .doc-nome{font-family:'Roboto Mono',ui-monospace,Consolas,monospace;font-size:14px;font-weight:500;color:var(--verde);}
+  .doc-res{flex:1 1 280px;font-size:13px;color:#333;line-height:1.5;} .doc-qt{font-size:12px;color:var(--cinza);white-space:nowrap;}
+  .doc-k{font-size:10.5px;font-weight:700;border-radius:5px;padding:1px 6px;background:var(--verde-claro);color:var(--verde);white-space:nowrap;margin-left:5px;}
+  .doc-ex{color:var(--cinza);font-family:'Roboto Mono',ui-monospace,Consolas,monospace;font-size:11.5px;overflow-wrap:anywhere;}
+  .doc-passos{list-style:none;counter-reset:p;margin-top:12px;}
+  .doc-passos li{counter-increment:p;position:relative;padding:0 0 16px 40px;font-size:13px;line-height:1.6;}
+  .doc-passos li::before{content:counter(p);position:absolute;left:0;top:0;width:26px;height:26px;border-radius:50%;background:var(--verde-claro);color:var(--verde);font-weight:700;font-size:12.5px;display:flex;align-items:center;justify-content:center;}
+  .doc-passos li:not(:last-child)::after{content:"";position:absolute;left:12px;top:30px;bottom:4px;width:2px;background:var(--verde-claro);}
+  .doc-passos b{font-size:13.5px;display:block;}
+  .doc-link{border:none;background:none;font-family:'Roboto Mono',ui-monospace,Consolas,monospace;font-size:12px;color:var(--verde);text-decoration:underline;text-underline-offset:2px;cursor:pointer;padding:0;margin-right:10px;}
+  .doc-er{width:100%;min-width:820px;height:auto;display:block;margin-top:10px;} .doc-er g[tabindex]{cursor:pointer;} .doc-er g[tabindex]:hover rect{stroke:var(--verde);stroke-width:2;}
+  .doc-er text{font-size:12px;fill:#444;} .doc-er .n{font-family:'Roboto Mono',ui-monospace,Consolas,monospace;font-size:13px;font-weight:500;fill:#1a1a1a;} .doc-er .l{font-size:11.5px;fill:var(--cinza);}
+  .doc-fora{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:22px;margin-top:8px;}
+  .doc-fora h4{font-size:13.5px;} .doc-fora dt{margin-top:9px;font-size:12px;} .doc-fora dd{font-size:12.5px;line-height:1.55;color:#333;}
+  .doc-vazio{font-size:13px;color:var(--cinza);padding:16px 0;}
+  @media (max-width:900px){ .doc-fluxo{grid-template-columns:1fr;gap:8px;} .doc-seta{transform:rotate(90deg);} .doc-dl{grid-template-columns:1fr;gap:2px;} .doc-dl dd{margin-bottom:8px;} }
 </style>
 </head>
 <body>
@@ -666,6 +724,8 @@
     <div class="sb-item" id="nav-fig" onclick="irFiguras()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg><span>Figuras</span></div>
     <div class="sb-item" id="nav-avf" onclick="irAvaliacaoFiguras()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><polyline points="8 12.5 11 15.5 16.5 9"/></svg><span>Análise de figuras</span></div>
     <div class="sb-item" id="nav-equipe" onclick="irEquipe()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Equipe</span></div>
+    <div class="sb-item" id="nav-api" style="display:none" onclick="irApis()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg><span>APIs</span></div>
+    <div class="sb-item" id="nav-bd" style="display:none" onclick="irBanco()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 10v10"/></svg><span>Banco de dados</span></div>
   </nav>
   <div class="sb-plan">
     <small>Coleção <b style="color:var(--verde)" id="uso-col">-</b></small>
@@ -683,7 +743,7 @@
     <div class="menu-item" onclick="abrirMinhaConta()">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
       Minha conta</div>
-    <div class="menu-item" id="mc-historico" onclick="abrirHistorico();fecharMenuConta()">
+    <div class="menu-item" id="mc-historico" style="display:none" onclick="abrirHistorico();fecharMenuConta()">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
       Histórico</div>
     <div class="menu-sep"></div>
@@ -698,7 +758,7 @@
     <button class="topbar-expand" onclick="toggleSidebar()" title="Expandir menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg></button>
     <span class="tit" id="topbar-tit">Home</span>
     <span class="sp"></span>
-    <span class="btn-top" onclick="abrirConfigs()" style="cursor:pointer">Configs</span><span class="btn-top" onclick="abrirHistorico()" style="cursor:pointer">Histórico</span>
+    <span class="btn-top" onclick="abrirConfigs()" style="cursor:pointer">Configs</span><span class="btn-top" id="btn-historico" onclick="abrirHistorico()" style="cursor:pointer;display:none">Histórico</span>
   </div>
 
   <!-- HOME -->
@@ -1065,7 +1125,8 @@
     <div class="up-card" id="rag-card">
       <h3>4. API de recuperação</h3>
       <div class="up-sub">Para quem vai buscar nos artigos. O <b>Qdrant</b> encontra os trechos; o <b>Redis</b> devolve a seção
-        do artigo de onde o trecho saiu e a imagem da figura, do gráfico ou da página. A mesma chave abre os dois, só para leitura.</div>
+        do artigo de onde o trecho saiu e a imagem da figura, do gráfico ou da página. Dá para abrir também a página do PDF original
+        e o artigo inteiro. A mesma chave abre tudo, só para leitura.</div>
       <div class="rag-st" id="rag-st-qd" style="margin-bottom:4px"><span class="rag-ponto"></span>Consultando o Qdrant…</div>
       <div class="rag-st" id="rag-st"><span class="rag-ponto"></span>Consultando o Redis…</div>
       <div style="overflow-x:auto"><table class="rag-rotas"><thead><tr><th>O que devolve</th><th>Endereço</th><th>O que mandar</th></tr></thead>
@@ -1255,6 +1316,34 @@
     </div>
   </div>
 
+  <!-- ── abas APIs e Banco de dados (só admin) ── o texto vem de api/documentacao/, pela API;
+       scripts/testar_abas_docs.py confere se ele bate com o código e as migrações -->
+  <div class="home doc-c" id="view-api" style="display:none">
+    <div class="home-hero" id="hero-api" onclick="alternarHeroAba('api')" title="Clique para recolher">
+      <div class="hero-topo">
+        <h2>APIs</h2>
+        <svg class="hero-seta" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="opacity:.75">
+          <polyline points="6 9 12 15 18 9"/></svg>
+      </div>
+      <p class="hero-oculta">Uma API é um endereço que devolve dados para um programa. Aqui está cada endereço do site.</p>
+    </div>
+    <div id="api-corpo"></div>
+  </div>
+
+  <div class="home doc-c" id="view-bd" style="display:none">
+    <div class="home-hero" id="hero-bd" onclick="alternarHeroAba('bd')" title="Clique para recolher">
+      <div class="hero-topo">
+        <h2>Banco de dados</h2>
+        <svg class="hero-seta" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="opacity:.75">
+          <polyline points="6 9 12 15 18 9"/></svg>
+      </div>
+      <p class="hero-oculta">Onde fica cada informação do site: as tabelas, o que cada coluna guarda, como elas se ligam e o que está fora do banco.</p>
+    </div>
+    <div id="bd-corpo"></div>
+  </div>
+
   <div class="extract" id="view-extract">
     <div class="ex-toolbar">
       <span class="ex-back" onclick="irHome()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg> Voltar</span>
@@ -1421,7 +1510,8 @@ function setNav(q){ el("nav-home").classList.toggle("ativo",q==="home");
   var eqn=el("nav-equipe"); if(eqn) eqn.classList.toggle("ativo",q==="equipe");
   var vn=el("nav-vet"); if(vn) vn.classList.toggle("ativo",q==="vet");
   var fn=el("nav-fig"); if(fn) fn.classList.toggle("ativo",q==="fig");
-  var an=el("nav-avf"); if(an) an.classList.toggle("ativo",q==="avf"); }
+  var an=el("nav-avf"); if(an) an.classList.toggle("ativo",q==="avf");
+  ["api","bd"].forEach(function(k){ el("nav-"+k).classList.toggle("ativo",q===k); }); }
 function toggleSidebar(){ document.body.classList.toggle("collapsed"); }
 function irExtracao(){ if(_soAvaliacao()) return; 
   if(docAtual===null) return;   // sem documento aberto nao ha o que analisar
@@ -2194,7 +2284,11 @@ function ragRotas(){
     l(["Seções do artigo de onde os trechos saíram, com tabelas e figuras; até 200 por vez","POST",b+"/pais",'<code>pai_id</code> dos trechos, em <code>{"ids": [...]}</code>'])+
     l(["Uma seção só, em texto (até 4.400 caracteres; a muito longa vem em partes)","GET",b+"/pai/{pai_id}","<code>pai_id</code> do trecho"])+
     l(["Imagem de uma figura ou gráfico","GET",b+"/imagem/{figura}","<code>figura</code> do trecho"])+
-    l(["Imagem da página inteira","GET",b+"/pagina/{pdf_id}/{pagina_pdf}","<code>pdf_id</code> e <code>pagina_pdf</code> do trecho"]);
+    l(["Imagem da página inteira","GET",b+"/pagina/{pdf_id}/{pagina_pdf}","<code>pdf_id</code> e <code>pagina_pdf</code> do trecho"])+
+    g("Documento: o PDF e o artigo, para mostrar a quem perguntou")+
+    l(["A página do PDF original, com o texto selecionável","GET",b+"/pdf/{pdf_id}?pagina={pagina_pdf}","<code>pdf_id</code> e <code>pagina_pdf</code> do trecho"])+
+    l(["O PDF original inteiro","GET",b+"/pdf/{pdf_id}","<code>pdf_id</code> do trecho"])+
+    l(["O artigo inteiro em markdown, com a referência e o caminho das figuras","GET",b+"/artigo/{pdf_id}","<code>pdf_id</code> do trecho"]);
 }
 /* chamada quando a lista de coleções chega e quando a coleção muda */
 function ragColecao(erro){
@@ -2232,8 +2326,8 @@ function ragTexto(){
   var t=["API de recuperação do SB100 (só leitura)","",
     "Chave, a mesma para os dois: "+ch,
     "  Qdrant, encontra os trechos:         "+s+"/api/qdrant   (chave no cabeçalho api-key)",
-    "  Redis, seção e imagens do trecho:    "+b+"   (chave no cabeçalho X-RAG-Token)","",
-    "Coleção: "+col+(c?" ("+c.pontos.toLocaleString("pt-BR")+" trechos"+(_ragAntiga(c)?", coleção antiga: os trechos não têm pai_id, pdf_id nem figura, e a parte do Redis não se aplica)"
+    "  Seção, imagens, PDF e artigo:        "+b+"   (chave no cabeçalho X-RAG-Token)","",
+    "Coleção: "+col+(c?" ("+c.pontos.toLocaleString("pt-BR")+" trechos"+(_ragAntiga(c)?", coleção antiga: os trechos não têm pai_id, pdf_id nem figura, e a segunda parte não se aplica)"
         :i.pais?", com pai e filho)":", sem pai e filho: os trechos não têm pai_id)"):"")+
       ". Para ver as outras: qdrant.get_collections()",
     "Cada trecho tem dois vetores. A pergunta precisa passar pelos mesmos modelos:",
@@ -2257,22 +2351,25 @@ function ragTexto(){
     '    m.Prefetch(query=d, using="vetor_denso", limit=50),',
     '    m.Prefetch(query=e, using="vetor_esparso", limit=50)]).points',
     "trechos = [p.payload for p in achados]   # content, titulo, autores, ano, pagina_pdf, tipo...","",
-    "# 2. Redis: a seção do artigo e as imagens de cada trecho",
+    "# 2. A seção do artigo, as imagens, a página do PDF e o artigo de cada trecho",
     'H = {"X-RAG-Token": CHAVE}',
     'ids = list({t["pai_id"] for t in trechos if t.get("pai_id")})',
     'pais = requests.post(f"{SITE}/api/rag/pais", headers=H, json={"ids": ids}).json()["pais"]',
     "for t in trechos:",
     '    print(t.get("titulo"), "| página", t.get("pagina_pdf"), "|", t["content"][:80])',
     '    secao = pais.get(t.get("pai_id"))   # texto, secao, documento, paginas, tabelas, figuras; None sem pai e filho',
-    "    # imagens em bytes (JPEG ou PNG)",
+    "    # em bytes: imagens (JPEG ou PNG) e a página do PDF. Sem pagina, /pdf devolve o arquivo inteiro",
     '    if t.get("pdf_id"):',
     '        pagina = requests.get(f"{SITE}/api/rag/pagina/{t[\'pdf_id\']}/{t[\'pagina_pdf\']}", headers=H).content',
+    '        pagina_pdf = requests.get(f"{SITE}/api/rag/pdf/{t[\'pdf_id\']}", params={"pagina": t["pagina_pdf"]}, headers=H).content',
+    '        artigo = requests.get(f"{SITE}/api/rag/artigo/{t[\'pdf_id\']}", headers=H).json()   # markdown, titulo, autores, figuras...',
     '    if t.get("figura"):',
     '        figura = requests.get(f"{SITE}/api/rag/imagem/{t[\'figura\']}", headers=H).content',"",
     "--- Para testar a chave, no terminal ---","",
     'curl -H "api-key: '+ch+'" "'+s+'/api/qdrant/collections"'];
   if(RAG_EX.imagem) t.push('curl -H "X-RAG-Token: '+ch+'" -o figura.jpg "'+b+"/imagem/"+encodeURI(RAG_EX.imagem)+'"');
   if(RAG_EX.pdf_id) t.push('curl -H "X-RAG-Token: '+ch+'" -o pagina.jpg "'+b+"/pagina/"+RAG_EX.pdf_id+"/"+RAG_EX.pagina+'"');
+  if(RAG_EX.pdf_id) t.push('curl -H "X-RAG-Token: '+ch+'" -o pagina.pdf "'+b+"/pdf/"+RAG_EX.pdf_id+"?pagina="+RAG_EX.pagina+'"');
   if(RAG_EX.pai_id) t.push('curl -H "X-RAG-Token: '+ch+'" "'+b+"/pai/"+RAG_EX.pai_id+'"');
   return t.join("\n");
 }
@@ -2328,7 +2425,7 @@ async function ragRevogar(b){
 }
 /* com o login de quem está na tela: prova que os dois respondem, sem gastar chave */
 async function ragTestar(){
-  var d=el("rag-teste"), b=el("rag-btn-teste"), partes=[], img="", c=_ragCol();
+  var d=el("rag-teste"), b=el("rag-btn-teste"), partes=[], img="", c=_ragCol(), doc=RAG_EX.pdf_id?{id:RAG_EX.pdf_id,pagina:RAG_EX.pagina}:null;
   var ler=async function(url, o){
     var t0=performance.now(), r=await apiFetch(url,o);
     if(!r.ok){ var m="HTTP "+r.status; try{ m=(await r.json()).detail||m; }catch(_){} throw new Error(m); }
@@ -2340,6 +2437,7 @@ async function ragTestar(){
     var x=await ler(API+"/qdrant/collections/"+encodeURIComponent(c.nome)+"/points/scroll",{method:"POST",
       headers:{"Content-Type":"application/json"},body:JSON.stringify({limit:1,with_payload:true})});
     var p=(await x.r.json()).result.points[0].payload;
+    if(p.pdf_id&&p.pagina_pdf) doc={id:p.pdf_id,pagina:p.pagina_pdf};
     return "<b>Qdrant, um trecho</b> em "+x.ms()+" ms: "+esc(p.titulo||p.file||"")+(p.pagina_pdf?", página "+esc(p.pagina_pdf):"")+
       '<br><span style="color:var(--cinza)">'+esc((p.content||"").slice(0,220))+"…</span>";
   });
@@ -2352,6 +2450,14 @@ async function ragTestar(){
     var x=await ler(API+"/rag/imagem/"+encodeURI(RAG_EX.imagem)), g=await x.r.blob(), ms=x.ms();
     img='<img alt="figura de exemplo" src="'+URL.createObjectURL(g)+'">';
     return "<b>Redis, uma imagem</b> em "+ms+" ms: "+Math.round(g.size/1024)+" KB, veio do "+esc(x.r.headers.get("X-Origem")||"?")+"<br><code>"+esc(RAG_EX.imagem)+"</code>";
+  });
+  if(doc) await tenta("PDF, página", async function(){
+    var x=await ler(API+"/rag/pdf/"+doc.id+"?pagina="+doc.pagina), g=await x.r.blob(), ms=x.ms();
+    return "<b>PDF original, página "+esc(doc.pagina)+"</b> em "+ms+" ms: "+Math.round(g.size/1024)+' KB, <a target="_blank" rel="noopener" href="'+URL.createObjectURL(g)+'">abrir</a>';
+  });
+  if(doc) await tenta("Artigo", async function(){
+    var x=await ler(API+"/rag/artigo/"+doc.id), j=await x.r.json();
+    return "<b>Artigo inteiro</b> em "+x.ms()+" ms: "+esc(j.titulo)+", "+esc(j.total_paginas)+" páginas, "+j.figuras.length+" figuras";
   });
   d.innerHTML='<div class="rag-teste">'+img+"<div>"+partes.join("<br><br>")+"</div></div>";
   b.disabled=false;
@@ -2764,7 +2870,7 @@ async function vetNoSite(){
    A lista é a mesma da Home (IDX), filtrada para o que ainda não foi extraído.
    Os pedidos feitos na Home ("Solicitar extração") vêm de /api/fila, com quem
    pediu e quando; eles abrem a lista e já chegam marcados na primeira visita. */
-var EXT_SEL=new Set(), EXT_FILA={}, EXT_FILTRO="todos", EXT_MAX=50, EXT_PRE=false, HERO_ABAS={gpu:false, vet:false, fig:false, avf:false};
+var EXT_SEL=new Set(), EXT_FILA={}, EXT_FILTRO="todos", EXT_MAX=50, EXT_PRE=false, HERO_ABAS={gpu:false, vet:false, fig:false, avf:false, api:true, bd:true};
 var SEG_POR_PAGINA=17;   // medido numa L4 com o Chandra (extractor/README.md)
 function irExtracaoGPU(){ if(_soAvaliacao()) return; 
   el("view-home").style.display="none"; el("view-extract").style.display="none"; el("view-equipe").style.display="none"; el("view-vet").style.display="none"; esconderFig();
@@ -3730,7 +3836,7 @@ function _nomeDoc(alvo){
     return (IDX[i].meta && IDX[i].meta.titulo) || IDX[i].arquivo || alvo; }
   return alvo;
 }
-async function abrirHistorico(){ if(_soAvaliacao()) return; 
+async function abrirHistorico(){ if(CARGO!=="admin") return;   // o servidor também confere
   abrirPainel("Histórico", '<div class="md-vazio">Carregando…</div>');
   try{
     var r=await apiFetch(API+"/log?limite=300");
@@ -4173,7 +4279,8 @@ function _avfChip(v){
   return '<span class="avf-chip avf-chip-'+_avfA(v)+'"><span aria-hidden="true">'+(AVF_ICONE[v]||"")+'</span>'+
     esc(AVF_VEREDITOS[v]||v||"")+'</span>';
 }
-function esconderAvf(){ var v=el("view-avf"); if(v) v.style.display="none"; avfFecharModal(); _avfFocoAplicar(); }
+function esconderAvf(){ el("view-api").style.display="none"; el("view-bd").style.display="none";   // toda aba passa por aqui
+  var v=el("view-avf"); if(v) v.style.display="none"; avfFecharModal(); _avfFocoAplicar(); }
 /* modo foco: guardado no navegador; quem é só avaliador começa nele */
 function _avfFocoLigado(){
   var g=null; try{ g=localStorage.getItem("sb100_avf_foco"); }catch(_){}
@@ -4636,6 +4743,7 @@ montarFiltros(); montarSituacoes();
 try{
   HERO_ABERTO = sessionStorage.getItem("sb100_hero") === "1";
   ["gpu","vet","fig","avf"].forEach(function(k){ HERO_ABAS[k] = sessionStorage.getItem("sb100_hero_"+k) === "1"; });
+  ["api","bd"].forEach(function(k){ HERO_ABAS[k] = sessionStorage.getItem("sb100_hero_"+k) !== "0"; });
   var _pp = sessionStorage.getItem("sb100_pp");
   if(_pp !== null){ POR_PAGINA = parseInt(_pp,10)||0; MOSTRANDO = POR_PAGINA || 1e9;
     var _s = el("por-pagina"); if(_s) _s.value = String(POR_PAGINA); }
@@ -4684,9 +4792,156 @@ async function sair(expirou){
       body:JSON.stringify({evento:"logout",ator:USUARIO})}); }catch(_){}
   TOKEN=null; USUARIO=null; CARGO=null; MEU_EMAIL=null; fecharMenuConta();
   try{ sessionStorage.removeItem("sb100_tok"); }catch(_){}
+  // a tela de login só cobre a página: sem recarregar, os dados de quem saiu continuam por baixo dela
+  if(!expirou){ location.reload(); return; }
+  docEsquecer(); fecharPainel(); el("painel-corpo").innerHTML="";   // o Histórico abre nesse painel
   el("view-login").style.display="flex";
   el("login-erro").textContent = expirou ? "Sua sessão expirou. Entre de novo." : "";
   el("login-pass").value="";
+}
+
+/* ── abas APIs e Banco de dados: só admin ──
+   O texto não está nesta página, que abre sem login. Ele vem de
+   /api/documentacao, e quem confere o cargo é o servidor. */
+var DOC={}, DOC_FONTE="";
+function _doc(k){ return DOC[k]; }
+/* `código` vira <code>; o resto é texto puro */
+function _dt(s){ return esc(s||"").replace(/`([^`]+)`/g,"<code>$1</code>"); }
+async function _docAbrir(k, titulo, arquivo, desenhar){
+  if(_soAvaliacao()) return false;
+  if(CARGO!=="admin"){ irHome(); return false; }
+  ["home","extract","gpu","equipe","vet"].forEach(function(v){ el("view-"+v).style.display="none"; });
+  esconderFig(); el("view-"+k).style.display="block";
+  el("topbar-tit").textContent=titulo; setNav(k); aplicarHeroAba(k);
+  if(DOC[k]) return true;
+  var corpo=el(k+"-corpo"), dono=TOKEN;
+  corpo.innerHTML='<div class="doc-vazio">Carregando…</div>';
+  try{
+    var r=await apiFetch(API+"/documentacao/"+arquivo), j=await r.json();
+    if(!r.ok) throw new Error(j.detail||("HTTP "+r.status));
+    if(dono!==TOKEN) return false;        // saiu ou trocou de conta enquanto carregava
+    DOC[k]=j; desenhar(); return true;
+  }catch(e){
+    if(dono===TOKEN) corpo.innerHTML='<div class="doc-vazio">Não deu para carregar: '+esc(e.message)+'. Abra a aba de novo para tentar outra vez.</div>';
+    return false;
+  }
+}
+/* quem entra depois no mesmo navegador não pode achar o texto na página */
+function docEsquecer(){ DOC={}; DOC_FONTE=""; el("api-corpo").innerHTML=""; el("bd-corpo").innerHTML=""; }
+function irApis(){ return _docAbrir("api","APIs","apis",apiDesenhar); }
+async function irBanco(tabela){ if(await _docAbrir("bd","Banco de dados","banco",bdDesenhar) && tabela) bdTabela(tabela); }
+function docIr(id){ el(id).scrollIntoView({behavior:"smooth",block:"start"}); }
+function _docMenu(itens){ return '<div class="doc-ir">'+itens.map(function(x){ return '<button onclick="docIr(\''+x[0]+'\')">'+x[1]+'</button>'; }).join("")+'</div>'; }
+function _docCard(id, titulo, corpo){ return '<div class="up-card" id="'+id+'"><h3>'+titulo+'</h3>'+corpo+'</div>'; }
+function _docTab(cab, linhas){ return '<div class="doc-rola"><table class="doc-tab"><thead><tr>'+cab.map(function(c){ return "<th>"+c+"</th>"; }).join("")+
+  '</tr></thead><tbody>'+linhas.map(function(l){ return "<tr>"+l.map(function(c){ return "<td>"+c+"</td>"; }).join("")+"</tr>"; }).join("")+'</tbody></table></div>'; }
+
+function apiDesenhar(){
+  var d=_doc("api"), n=0;
+  d.grupos.forEach(function(g){ n+=g.rotas.length; });
+  var cx=function(t,x){ return '<div class="doc-cx"><b>'+t+'</b>'+x+'</div>'; };
+  var fluxo='<p class="doc-txt">'+_dt(d.fluxo)+'</p>'+
+    '<div class="doc-fluxo"><div class="doc-fluxo-col"><div class="doc-fluxo-tit">Quem pede</div>'+d.quem.map(function(q){ return cx(q[0],q[1]); }).join("")+
+    '</div><div class="doc-seta" aria-hidden="true">→</div><div class="doc-fluxo-col"><div class="doc-cx centro"><b>API do site</b>confere o acesso e junta os dados</div></div>'+
+    '<div class="doc-seta" aria-hidden="true">→</div><div class="doc-fluxo-col"><div class="doc-fluxo-tit">De onde vem o dado</div><div class="doc-fluxo-col doc-duas">'+
+    d.fontes.filter(function(f){ return f.id!=="servidor"; }).map(function(f){ return cx(f.nome,f.sub); }).join("")+'</div></div></div>';
+  var fontes='<p class="doc-txt">Cada rota da lista diz de qual destes lugares o dado sai.</p>'+
+    _docTab(["Lugar","O que guarda","Quem grava","Se ficar fora do ar"], d.fontes.map(function(f){
+      return ["<b>"+f.nome+"</b><br><span style=\"color:var(--cinza)\">"+f.sub+"</span>",_dt(f.guarda),_dt(f.grava),_dt(f.cair)]; }))+
+    '<div class="up-acoes"><button class="up-btn sec" onclick="irBanco()">Ver as tabelas do banco</button></div>';
+  var trecho=d.codigo.join("\n").replace("ENDERECO_DO_SITE",_ragSite());
+  var caminho='<p class="doc-txt">É o caminho de uma pergunta até a resposta com a fonte na tela.</p><ol class="doc-passos">'+d.caminho.map(function(p){ return "<li><b>"+p[0]+"</b>"+_dt(p[1])+"</li>"; }).join("")+'</ol><pre class="doc-pre">'+esc(trecho)+'</pre>'+
+    '<div class="up-acoes"><button class="up-btn" onclick="docIrRag()">Gerar chave e testar</button><span style="color:var(--cinza)">Abre o bloco 4 da aba Vetorização, com a mensagem pronta para enviar.</span></div>';
+  var acesso='<p class="doc-txt">'+_dt(d.acesso)+'</p>'+
+    _docTab(["Acesso","Quem usa","Como mandar"], d.acessos.map(function(a){ return ["<b>"+a.nome+"</b>",_dt(a.quem),_dt(a.como)]; }));
+  var lista='<p class="doc-txt">São '+n+' rotas. Clique em uma para ver os detalhes.</p>'+
+    '<div class="busca-faixa" style="margin:14px 0 12px"><div class="busca-wrap"><input id="api-q" type="search" aria-label="Buscar rota" placeholder="Buscar por endereço, assunto ou tabela…" oninput="apiFiltrar()" autocomplete="off"></div><span id="api-n" class="doc-qt" aria-live="polite"></span></div>'+
+    '<div class="doc-ir" style="margin:0" id="api-fontes"></div><div id="api-lista"></div>';
+  el("api-corpo").innerHTML=_docMenu([["api-1","Como funciona"],["api-2","De onde vêm os dados"],["api-3","Do trecho ao PDF"],["api-4","Quem pode usar"],["api-5","Todas as rotas"],["api-6","Erros"]])+
+    _docCard("api-1","Como funciona",fluxo)+_docCard("api-2","De onde vêm os dados",fontes)+_docCard("api-3","Do trecho ao PDF: o caminho do RAG",caminho)+
+    _docCard("api-4","Quem pode usar",acesso)+_docCard("api-5","Todas as rotas",lista)+
+    _docCard("api-6","O que significa cada código de resposta",_docTab(["Código","O que quer dizer"], d.codigos.map(function(c){ return ["<b>"+c[0]+"</b>",_dt(c[1])]; })));
+  apiFiltrar();
+}
+function docIrRag(){ irVetorizacao(); setTimeout(function(){ docIr("rag-card"); },400); }
+function apiFonte(id){ DOC_FONTE=(DOC_FONTE===id)?"":id; apiFiltrar(); }
+function apiFiltrar(){
+  var d=_doc("api"), q=_semAcento(el("api-q").value.trim()), n=0, nomes={}, ac={};
+  d.fontes.forEach(function(f){ nomes[f.id]=f.nome; }); d.acessos.forEach(function(a){ ac[a.id]=a; });
+  el("api-fontes").innerHTML='<button class="doc-f'+(DOC_FONTE?'':' ativo')+'" aria-pressed="'+!DOC_FONTE+'" onclick="apiFonte(\'\')">Todas</button>'+d.fontes.map(function(f){
+    return '<button class="doc-f'+(DOC_FONTE===f.id?' ativo':'')+'" aria-pressed="'+(DOC_FONTE===f.id)+'" onclick="apiFonte(\''+f.id+'\')">'+f.nome+'</button>'; }).join("");
+  var html=d.grupos.map(function(g){
+    var rs=g.rotas.filter(function(r){
+      return (!DOC_FONTE||r.vem.indexOf(DOC_FONTE)>=0) &&
+        (!q||_semAcento([r.m,r.p,r.q,r.de,r.manda,r.volta,r.grava,r.obs,g.nome,ac[r.quem].nome].join(" ")).indexOf(q)>=0); });
+    n+=rs.length;
+    if(!rs.length) return "";
+    return '<div class="doc-grupo"><h4>'+g.nome+'</h4><p class="doc-txt">'+_dt(g.intro)+'</p>'+rs.map(function(r){
+      var dl=function(t,x){ return x?"<dt>"+t+"</dt><dd>"+x+"</dd>":""; };
+      return '<details class="doc-item"><summary><span class="doc-m '+r.m+'">'+r.m+'</span><span class="doc-rota-p"><code>'+esc(r.p)+'</code><span>'+_dt(r.q)+'</span></span>'+
+        r.vem.map(function(v){ return '<span class="doc-v">'+nomes[v]+'</span>'; }).join("")+'</summary><div class="doc-corpo"><dl class="doc-dl">'+
+        dl("De onde vem",_dt(r.de))+dl("O que mandar",_dt(r.manda))+dl("O que devolve",_dt(r.volta))+dl("O que grava",_dt(r.grava))+
+        dl("Quem pode usar","<b>"+ac[r.quem].nome+".</b> "+_dt(ac[r.quem].como))+'</dl>'+(r.obs?'<div class="doc-aviso">'+_dt(r.obs)+'</div>':'')+'</div></details>'; }).join("")+'</div>'; }).join("");
+  el("api-lista").innerHTML=html||'<div class="doc-vazio">Nenhuma rota com esse filtro.</div>';
+  el("api-n").textContent=n+(n===1?" rota":" rotas");
+}
+
+/* o desenho das ligações: a primeira caixa é a do centro, em verde. Caixa = [tabela, x, y, linha 1, linha 2]; linha = [traço, rótulo, x, y, tracejada] */
+function bdDesenho(ds, ehView){
+  return '<div class="doc-rola"><svg class="doc-er" viewBox="0 0 1000 500" role="group" aria-label="'+esc(ds.leitura)+'">'+
+    ds.linhas.map(function(l){ return '<path d="'+l[0]+'" fill="none" stroke="'+(l[4]?"#9aa0a6":"#1E5B31")+'" stroke-width="1.6"'+(l[4]?' stroke-dasharray="5 4"':'')+'/>'+
+      (l[1]?'<text class="l" x="'+l[2]+'" y="'+l[3]+'" text-anchor="middle">'+l[1]+'</text>':''); }).join("")+
+    ds.caixas.map(function(c, i){ var p=i===0, v=ehView[c[0]];
+      return '<g tabindex="0" role="button" aria-label="Abrir a tabela '+c[0]+'" onclick="bdTabela(\''+c[0]+'\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();bdTabela(\''+c[0]+'\');}">'+
+        '<rect x="'+c[1]+'" y="'+c[2]+'" width="230" height="78" rx="10" fill="'+(p?"#E8F1EA":"#fff")+'" stroke="'+(p?"#1E5B31":"#c9ced6")+'"'+(v?' stroke-dasharray="5 4"':'')+'/>'+
+        '<text class="n" x="'+(c[1]+14)+'" y="'+(c[2]+25)+'">'+c[0]+'</text><text x="'+(c[1]+14)+'" y="'+(c[2]+45)+'">'+c[3]+'</text><text class="l" x="'+(c[1]+14)+'" y="'+(c[2]+63)+'">'+c[4]+'</text></g>'; }).join("")+'</svg></div>';
+}
+function bdDesenhar(){
+  var d=_doc("bd"), ts=d.tabelas.filter(function(t){ return t.tipo==="tabela"; }).length;
+  var ehView={}; d.tabelas.forEach(function(t){ ehView[t.nome]=t.tipo==="view"; });
+  var visao=d.visao.map(function(p){ return '<p class="doc-txt">'+_dt(p.replace("{tabelas}",ts).replace("{views}",d.tabelas.length-ts))+'</p>'; }).join("");
+  var er='<p class="doc-txt">Clique em uma tabela para ver as colunas. Linha cheia: o banco garante a ligação, e apagar o documento apaga junto. Linha tracejada: ligação sem essa garantia, ou calculada.</p>'+bdDesenho(d.desenho,ehView);
+  var passos='<p class="doc-txt">O que é gravado em cada etapa, da aprovação até a busca.</p><ol class="doc-passos">'+d.passos.map(function(p){
+    return '<li><b>'+p.t+'</b>'+_dt(p.d)+'<div>'+p.tab.map(function(t){ return '<button class="doc-link" onclick="bdTabela(\''+t+'\')">'+t+'</button>'; }).join("")+(p.fora?'<span style="color:var(--cinza)">Fora do banco: '+_dt(p.fora)+'</span>':'')+'</div></li>'; }).join("")+'</ol>';
+  var tabs='<p class="doc-txt">Clique em uma tabela para abrir. Os exemplos mostram o formato de cada coluna.</p>'+
+    '<div class="busca-faixa" style="margin:14px 0 12px"><div class="busca-wrap"><input id="bd-q" type="search" aria-label="Buscar coluna" placeholder="Buscar por coluna ou assunto…" oninput="bdFiltrar()" autocomplete="off"></div><span id="bd-n" class="doc-qt" aria-live="polite"></span></div>'+
+    d.tabelas.map(bdTabelaHtml).join("");
+  var fora='<p class="doc-txt">'+_dt(d.fora_intro)+'</p><div class="doc-fora">'+d.fora.map(function(f){
+    return '<div><h4>'+f.nome+': '+f.sub+'</h4><p class="doc-txt">'+_dt(f.texto)+'</p><dl>'+f.itens.map(function(i){ return "<dt><code>"+esc(i[0])+"</code></dt><dd>"+_dt(i[1])+"</dd>"; }).join("")+'</dl></div>'; }).join("")+'</div>';
+  var seg='<dl class="doc-dl">'+d.seguranca.map(function(x){ return "<dt>"+x[0]+"</dt><dd>"+_dt(x[1])+"</dd>"; }).join("")+'</dl>';
+  el("bd-corpo").innerHTML=_docMenu([["bd-1","Visão geral"],["bd-2","Como se ligam"],["bd-3","Caminho de um documento"],["bd-4","Tabelas e colunas"],["bd-5","Fora do banco"],["bd-6","Segurança"],["bd-7","Palavras usadas"]])+
+    _docCard("bd-1","Visão geral",visao)+_docCard("bd-2","Como as tabelas se ligam",er)+_docCard("bd-3","O caminho de um documento",passos)+_docCard("bd-4","Tabelas e colunas",tabs)+
+    _docCard("bd-5","O que fica fora do banco",fora)+_docCard("bd-6","Segurança e cópias",seg)+
+    _docCard("bd-7","Palavras usadas aqui",'<dl class="doc-dl">'+d.glossario.map(function(g){ return "<dt>"+esc(g[0])+"</dt><dd>"+_dt(g[1])+"</dd>"; }).join("")+'</dl>');
+  bdFiltrar();
+}
+function bdTabelaHtml(t){
+  return '<details class="doc-item" id="bd-t-'+t.nome+'"><summary><span class="doc-nome">'+t.nome+'</span>'+(t.tipo==="view"?'<span class="doc-k">view</span>':'')+
+    '<span class="doc-res">'+_dt(t.resumo)+'</span><span class="doc-qt">'+t.colunas.length+' colunas</span></summary><div class="doc-corpo">'+
+    '<dl class="doc-dl"><dt>Cada linha é</dt><dd>'+_dt(t.linha)+'.</dd><dt>Quem grava</dt><dd>'+_dt(t.grava)+'</dd><dt>Onde aparece</dt><dd>'+_dt(t.aparece)+'</dd><dt>Ligações</dt><dd>'+_dt(t.liga)+'</dd></dl>'+
+    t.avisos.map(function(a){ return '<div class="doc-aviso">'+_dt(a)+'</div>'; }).join("")+
+    '<div class="doc-sub">Colunas</div><div class="doc-rola"><table class="doc-tab"><thead><tr><th>Coluna</th><th>Tipo</th><th>O que guarda</th><th>Exemplo</th>'+(t.tipo==="view"?'':'<th>Pode ficar vazia?</th>')+'</tr></thead><tbody>'+
+    t.colunas.map(function(c){ return '<tr data-b="'+esc(_semAcento(c[0]+" "+c[4])).replace(/"/g,"")+'"><td style="white-space:nowrap"><code>'+c[0]+'</code>'+(c[2]?'<span class="doc-k">'+c[2]+'</span>':'')+'</td><td>'+c[1]+'</td><td style="min-width:240px">'+_dt(c[4])+'</td><td class="doc-ex">'+esc(c[5])+'</td>'+
+      (t.tipo==="view"?'':'<td>'+(c[3]?"não":"sim")+'</td>')+'</tr>'; }).join("")+'</tbody></table></div>'+
+    (t.json?'<div class="doc-sub">'+_dt(t.json.titulo)+'</div>'+_docTab(t.nome==="audit_log"?["Evento","O que é"]:["Campo","O que guarda","Exemplo"], t.json.campos.map(function(c){
+      var l=["<code>"+c[0].split(", ").join("</code> <code>")+"</code>",_dt(c[1])]; if(t.nome!=="audit_log") l.push('<span class="doc-ex">'+esc(c[2])+'</span>'); return l; })):'')+
+    '<div class="doc-sub">'+t.pergunta+'</div><pre class="doc-pre">'+esc(t.sql)+'</pre></div></details>';
+}
+function bdTabela(nome){
+  if(el("bd-q").value){ el("bd-q").value=""; bdFiltrar(); }
+  var d=el("bd-t-"+nome); d.open=true; d.scrollIntoView({behavior:"smooth",block:"start"});
+}
+/* a busca abre só as tabelas que têm a coluna, e nelas mostra só o que bate */
+function bdFiltrar(){
+  var q=_semAcento(el("bd-q").value.trim()), nt=0, nv=0, nc=0;
+  _doc("bd").tabelas.forEach(function(t){
+    var d=el("bd-t-"+t.nome), noNome=!q||_semAcento(t.nome+" "+t.resumo).indexOf(q)>=0, achou=0;
+    d.querySelectorAll("tr[data-b]").forEach(function(tr){ var v=noNome||tr.dataset.b.indexOf(q)>=0; tr.style.display=v?"":"none"; if(v) achou++; });
+    d.style.display=achou?"":"none"; d.open=!!q&&achou>0;
+    if(achou){ if(t.tipo==="view") nv++; else nt++; nc+=achou; }
+  });
+  var p=[]; if(nt) p.push(nt+(nt===1?" tabela":" tabelas")); if(nv) p.push(nv+" view");
+  el("bd-n").textContent=nc?p.join(" e ")+", "+nc+(nc===1?" coluna":" colunas"):"Nenhuma coluna com esse nome";
 }
 
 /* ── cargo "avaliador": só a aba Análise de figuras ──
@@ -4697,8 +4952,10 @@ function aplicarCargo(){
   var so=soAvaliador();
   ["nav-home","nav-extract","nav-gpu","nav-vet","nav-fig","nav-equipe"].forEach(function(id){
     var n=el(id); if(n) n.style.display = so ? "none" : ""; });
-  document.querySelectorAll(".topbar .btn-top, .sb-plan, #mc-historico").forEach(function(n){
+  document.querySelectorAll(".topbar .btn-top, .sb-plan").forEach(function(n){
     n.style.display = so ? "none" : ""; });
+  ["nav-api","nav-bd","btn-historico","mc-historico"].forEach(function(id){ el(id).style.display = CARGO==="admin" ? "" : "none"; });
+  if(CARGO!=="admin") docEsquecer();
 }
 /* nas funções que abrem as outras abas: o avaliador cai na dele */
 function _soAvaliacao(){ if(!soAvaliador()) return false; irAvaliacaoFiguras(); return true; }

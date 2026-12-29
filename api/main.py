@@ -54,6 +54,10 @@ app = FastAPI(
     title="Squad 2 — Vetorização Cientométrica",
     description="API de leitura dos PDFs extraídos (extração + vetorização são do lado GPU).",
     version="0.1.0",
+    # /docs, /redoc e /openapi.json listam todas as rotas para quem não fez login.
+    # Fechados; para usar na sua máquina, suba a API com API_DOCS=1.
+    **({} if os.environ.get("API_DOCS") == "1" else
+       {"docs_url": None, "redoc_url": None, "openapi_url": None}),
 )
 # Supabase no servidor: as URLs assinadas saem pelo endereço do site e estas
 # rotas as levam ao Storage interno. Com o Supabase na nuvem, respondem 404.
@@ -556,8 +560,9 @@ def anotar(ev: EventoLog, pedido: Request):
 @app.get("/api/log", tags=["auditoria"])
 def historico(pedido: Request, limite: int = 200, evento: str | None = None,
               alvo: str | None = None):
-    """Histórico, do mais recente para o mais antigo."""
-    auth.exigir_usuario(pedido, sb)
+    """Histórico, do mais recente para o mais antigo. Só admin: traz e-mail e
+    IP de quem usou o site."""
+    auth.exigir_cargo(pedido, sb, "admin")
     try:
         q = sb.table("audit_log").select("*").order("criado_em", desc=True).limit(min(limite, 1000))
         if evento:
@@ -1235,7 +1240,7 @@ def vet_tarefa(tid: str, pedido: Request):
     return _TAREFAS[tid]
 
 
-# ── leitura para o RAG: pais e imagens, do Redis ─────────────────────────────
+# ── leitura para o RAG: pais e imagens do Redis, artigo do banco, PDF do bucket ──
 # O agente busca os filhos no Qdrant e vem aqui com o que está no payload deles:
 # pai_id, figura e pdf_id + pagina_pdf. Entra com X-RAG-Token ou com login. A aba
 # Vetorização mostra estas rotas prontas para enviar a quem vai recuperar.
@@ -1298,6 +1303,56 @@ def rag_pagina(pdf_id: str, n: int, pedido: Request):
     if not caminho:
         raise HTTPException(404, "não há imagem dessa página")
     return _rag_imagem(caminho)
+
+
+def _rag_id(pdf_id: str) -> str:
+    try:
+        return str(UUID(pdf_id))
+    except ValueError:
+        raise HTTPException(404, f"'{pdf_id}' não é um id de documento")
+
+
+@app.get("/api/rag/artigo/{pdf_id}", tags=["rag"])
+def rag_artigo(pdf_id: str, pedido: Request):
+    """O artigo inteiro em markdown, página a página, com o texto que foi vetorizado
+    (a edição manual entra), os dados da referência e o caminho de cada figura."""
+    auth.exigir_rag_ou_usuario(pedido, sb)
+    x = _vet().artigo(sb, _rag_id(pdf_id))
+    if not x:
+        raise HTTPException(404, "documento não encontrado")
+    if not x["markdown"]:
+        raise HTTPException(404, "este documento ainda não foi extraído")
+    return x
+
+
+@app.get("/api/rag/pdf/{pdf_id}", tags=["rag"])
+def rag_pdf(pdf_id: str, pedido: Request, pagina: int | None = None):
+    """O PDF original. Com `?pagina=N` (o `pagina_pdf` do trecho), só aquela página."""
+    from fastapi.responses import Response
+    from urllib.parse import quote
+    auth.exigir_rag_ou_usuario(pedido, sb)
+    linha = sb.table("pdfs").select("pdf_file").eq("id", _rag_id(pdf_id)).execute().data
+    if not linha:
+        raise HTTPException(404, "documento não encontrado")
+    nome = linha[0]["pdf_file"]
+    try:
+        dados = sb.storage.from_("pdfs").download(nome)
+    except Exception as e:
+        if "not found" in str(e).lower() or "not_found" in str(e).lower():
+            raise HTTPException(404, "o PDF deste documento não está no bucket")
+        raise HTTPException(502, f"o bucket não entregou o PDF: {e}")
+    if pagina is not None:
+        from api import extracao
+        try:
+            dados = extracao.pagina_do_pdf(dados, pagina)
+        except IndexError as e:
+            raise HTTPException(404, str(e))
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        nome = f"{nome.removesuffix('.pdf')}-p{pagina}.pdf"
+    return Response(dados, media_type="application/pdf", headers={
+        "Content-Disposition": f"inline; filename*=UTF-8''{quote(nome)}",
+        "Cache-Control": "private, max-age=3600"})
 
 
 @app.get("/api/rag/situacao", tags=["rag"])
@@ -1890,6 +1945,21 @@ def health():
                 "redis": redis_rag.vivo()}
     except Exception as e:
         raise HTTPException(status_code=503, detail=f"Supabase indisponível: {e}")
+
+
+@app.get("/api/documentacao/{aba}", tags=["infra"])
+def documentacao(aba: str, pedido: Request):
+    """Só admin: o texto das abas APIs e Banco de dados. Vem por aqui, e não
+    dentro do index.html, porque a página abre sem login."""
+    auth.exigir_cargo(pedido, sb, "admin")
+    if aba not in ("apis", "banco"):
+        raise HTTPException(404, "aba não encontrada")
+    arq = ROOT / "api" / "documentacao" / f"{aba}.json"
+    if not arq.is_file():               # a pasta não vai para o git, que é público
+        raise HTTPException(503, "o texto desta aba ainda não foi copiado para o servidor "
+                                 f"(api/documentacao/{aba}.json)")
+    return FileResponse(arq, media_type="application/json",
+                        headers={"Cache-Control": "no-store"})
 
 
 # ── front (SPA) ──────────────────────────────────────────────────────────────

@@ -1,8 +1,7 @@
 # Supabase no servidor
 
 Tira o site do Supabase Cloud: banco, contas e arquivos passam a morar no
-servidor (`squad2@172.28.181.92`, pasta `~/parser_rag_framework`; o home do
-`squad2` lá é `/home/sb100/squad2`). Nenhum plano
+servidor, na pasta `~/parser_rag_framework`. Nenhum plano
 pago do Supabase é necessário depois disso.
 
 **Feito em 28/12/2026.** O site usa o Supabase do servidor desde então. O que
@@ -15,7 +14,7 @@ O que o site usa do Supabase, e que vem para cá:
 |---|---|---|
 | banco (Postgres 17) | `supabase-db` | 244 pdfs, 23.786 blocos, 2.015 páginas |
 | contas e login (GoTrue) | `supabase-auth` | 3 contas |
-| tabelas pela API (PostgREST) | `supabase-rest` | 10 tabelas e 1 view |
+| tabelas pela API (PostgREST) | `supabase-rest` | 9 tabelas e 1 view |
 | arquivos (Storage) | `supabase-storage` | `pdfs` 244 arquivos (416 MB), `images` 2.670 (643 MB) |
 | portão que junta os três | `supabase` | (o Kong/Envoy do Supabase) |
 
@@ -174,7 +173,7 @@ horas; depois disso, o caminho é consertar o local.
 
   Fica em `~/sb100-backups/`, 14 dias. Backup no mesmo disco não protege do
   disco: copie uma pasta para fora de vez em quando
-  (`scp -r squad2@172.28.181.92:sb100-backups/<pasta> .`).
+  (`scp -r USUARIO@SERVIDOR:sb100-backups/<pasta> .`).
 - **A nuvem.** Deixe como está por umas duas semanas, como reserva. Depois,
   pause o projeto no painel (Project settings > General > Pause project): o
   que ainda tentar escrever lá passa a falhar alto, em vez de gravar num banco
@@ -293,7 +292,7 @@ Feita pelo Nicolas no servidor, com o site fora do ar por uns 15 minutos.
   esquema ficou igual ao da nuvem, permissões inclusive, e os buckets bateram
   (`images` 2.670, `pdfs` 244, amostras byte a byte iguais). Depois:
   `/api/health` com `"supabase_onde": "local"`, `conferir_supabase_local.py
-  --pelo-site` sem falha, `checar_rls.py` com 401 nas 10 tabelas, e o
+  --pelo-site` sem falha, `checar_rls.py` com 401 nas 9 tabelas e na view, e o
   `audit_log` da nuvem parado em 1.034 linhas (nada gravado lá depois da
   cópia). Primeiro backup: 1,1 GB.
 - **Ficou para depois:** pausar a nuvem (meados de janeiro de 2027) e trocar
