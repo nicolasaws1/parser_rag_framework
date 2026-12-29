@@ -357,8 +357,8 @@ def filhos(col, pid):
 
 def todos_resolvem(col, pid):
     fs = filhos(col, pid)
-    ps = redis_rag.ler_pais([f["pai_id"] for f in fs])
-    return bool(fs) and all(ps[f["pai_id"]] and (f["tipo"] != "texto" or f["content"] in ps[f["pai_id"]]["texto"])
+    ps = redis_rag.ler_pais([f["parentchunk_id"] for f in fs])
+    return bool(fs) and all(ps[f["parentchunk_id"]] and (f["tipo"] != "texto" or f["content"] in ps[f["parentchunk_id"]]["texto"])
                             for f in fs)
 
 
@@ -370,12 +370,12 @@ rel = importar(zA)
 ok("importou os dois", len(rel["gravados"]) == 2 and not rel["falhas"], rel)
 ok("todo filho acha o pai, e o texto dele está lá", todos_resolvem("pais_teste", A) and todos_resolvem("pais_teste", B))
 f = [x for x in filhos("pais_teste", A) if x["tipo"] == "figura"][0]
-ok("a figura também aponta para a seção", redis_rag.ler_pais([f["pai_id"]])[f["pai_id"]]["figuras"][0]["imagem"] == f["figura"])
+ok("a figura também aponta para a seção", redis_rag.ler_pais([f["parentchunk_id"]])[f["parentchunk_id"]]["figuras"][0]["imagem"] == f["figura"])
 
 comum = V.montar_pacote(sb, "sem_pais", [A], "eu")[0]
 ok("pacote comum não leva pai", not any("pais" in n for n in zipfile.ZipFile(io.BytesIO(comum)).namelist()))
 importar(gpu(comum))
-ok("coleção comum não ganha pai_id", filhos("sem_pais", A) and not any("pai_id" in x for x in filhos("sem_pais", A)))
+ok("coleção comum não ganha parentchunk_id", filhos("sem_pais", A) and not any("parentchunk_id" in x for x in filhos("sem_pais", A)))
 levanta("vetores comuns não entram na coleção com pai e filho", ValueError,
         lambda: importar(gpu(comum), colecao="pais_teste"), "pai e filho")
 
@@ -396,16 +396,16 @@ ok("pai adulterado no zip é ignorado e refeito dos blocos", todos_resolvem("pai
 
 # ──────────────── envio direto da GPU, confirmação e edição ─────────────────
 
-antes = {f["pai_id"] for f in filhos("pais_teste", A)}
+antes = {f["parentchunk_id"] for f in filhos("pais_teste", A)}
 bloco = next(b for b in sb.b["page_blocks"] if b["pdf_id"] == A and b["layout"]["id"] == "p1-b3")
 original = bloco["layout"]["md"]
 bloco["layout"]["md"] = original + " Frase corrigida pela curadoria."
 novo, _ = V.montar_pacote(sb, "pais_teste", [A], "eu")
 ok("corrigir o texto não troca o pai dos filhos que já existem", todos_resolvem("pais_teste", A)
-   and antes == {f["pai_id"] for f in filhos("pais_teste", A)})
+   and antes == {f["parentchunk_id"] for f in filhos("pais_teste", A)})
 time.sleep(1.1)                       # a confirmação compara horários com precisão de segundo
 gpu(novo, "--enviar", "--substituir")
-depois = {f["pai_id"] for f in filhos("pais_teste", A)}
+depois = {f["parentchunk_id"] for f in filhos("pais_teste", A)}
 ok("vetorizado de novo, aponta para os pais novos", depois != antes and todos_resolvem("pais_teste", A))
 rel = V.confirmar(sb, "pais_teste", [A])
 ok("confirmou", len(rel["confirmados"]) == 1, rel)
@@ -509,7 +509,7 @@ ok("o último uso aparece", next(c for c in cli.get("/api/rag/chaves", headers=a
                                 if c["id"] == nova["id"])["ultimo_uso"])
 ex = cli.get("/api/rag/situacao", headers={"X-Cargo": "leitor"}).json()["exemplo"]
 ok("os exemplos da tela funcionam", all(cli.get(u, headers=tk).status_code == 200 for u in
-   (f"/api/rag/pai/{ex['pai_id']}", f"/api/rag/imagem/{ex['imagem']}", f"/api/rag/pagina/{ex['pdf_id']}/{ex['pagina']}")))
+   (f"/api/rag/pai/{ex['parentchunk_id']}", f"/api/rag/imagem/{ex['imagem']}", f"/api/rag/pagina/{ex['pdf_id']}/{ex['pagina']}")))
 ok("revogar", cli.delete(f"/api/rag/chaves/{outra['id']}", headers=adm).json() == {"revogada": "outra pessoa"})
 ok("revogada para na hora, e só ela", cli.get(rotas[0], headers={"X-RAG-Token": outra["chave"]}).status_code == 401
    and cli.get(rotas[0], headers=tk).status_code == 200)

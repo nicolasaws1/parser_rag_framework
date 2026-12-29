@@ -205,7 +205,7 @@ def criar_colecao(nome: str, descricao: str = "", quem: str = "",
     _indices(nome)
     if pais:                     # agrupar a busca por pai pede índice
         _req("PUT", f"/collections/{nome}/index", params={"wait": "true"},
-             json={"field_name": "pai_id", "field_schema": "keyword"})
+             json={"field_name": "parentchunk_id", "field_schema": "keyword"})
     info = {"descricao": descricao,
             "criada_em": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "criada_por": quem, "modelo_denso": MODELO_DENSO, "modelo_esparso": MODELO_ESPARSO,
@@ -495,19 +495,19 @@ def pais_do_documento(colecao: str, pdf_id: str, arquivo: str, titulo: str,
 
 
 def pais_dos_filhos(colecao: str, pdf_id: str) -> tuple[set[str], int]:
-    """Os pai_id que os pontos do documento usam, e quantos trechos de texto
+    """Os parentchunk_id que os pontos do documento usam, e quantos trechos de texto
     estão sem pai (tabela e figura de documento sem texto não têm mesmo)."""
     usados, sem, oferta = set(), 0, None
     while True:
-        corpo = {"limit": 1000, "with_payload": ["pai_id", "tipo"], "with_vector": False,
+        corpo = {"limit": 1000, "with_payload": ["parentchunk_id", "tipo"], "with_vector": False,
                  "filter": {"must": [{"key": "pdf_id", "match": {"value": pdf_id}}]}}
         if oferta is not None:
             corpo["offset"] = oferta
         r = _req("POST", f"/collections/{colecao}/points/scroll", json=corpo, timeout=120)["result"]
         for p in r["points"]:
             pl = p.get("payload") or {}
-            if pl.get("pai_id"):
-                usados.add(pl["pai_id"])
+            if pl.get("parentchunk_id"):
+                usados.add(pl["parentchunk_id"])
             elif pl.get("tipo") == "texto":
                 sem += 1
         oferta = r.get("next_page_offset")
@@ -794,9 +794,9 @@ def importar_vetores(sb, pasta: Path, substituir: bool = False,
         try:
             if pais:              # antes de apagar ou gravar qualquer ponto
                 textos = [x["payload"] for x in por_doc[d["pdf_id"]]]
-                if any(x.get("tipo") == "texto" and not x.get("pai_id") for x in textos):
+                if any(x.get("tipo") == "texto" and not x.get("parentchunk_id") for x in textos):
                     raise ValueError("há trechos de texto sem pai: rode de novo com o script atual")
-                usados = {x["pai_id"] for x in textos if x.get("pai_id")}
+                usados = {x["parentchunk_id"] for x in textos if x.get("parentchunk_id")}
                 _garantir_pais(sb, col, d["pdf_id"], usados, do_zip.get(d["pdf_id"]))
             if it["situacao"] == "ja_vetorizado":
                 # tira os pontos dele, novos e antigos, antes de gravar os de agora

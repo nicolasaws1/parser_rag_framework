@@ -215,14 +215,14 @@ QDRANT_API_KEY=... python vetorizador/rodar_vetorizacao.py pacote_….zip --envi
 
 Opção escolhida ao criar a coleção, na aba Vetorização. Não muda depois, e as coleções que já existem seguem como estão.
 
-**Pai** é a seção do artigo. **Filho** é o trecho que vira ponto no Qdrant: ele é cortado dentro da seção e leva o `pai_id` dela. A busca encontra pelo filho, que é curto e preciso, e quem responde lê o pai, que tem o contexto.
+**Pai** é a seção do artigo. **Filho** é o trecho que vira ponto no Qdrant: ele é cortado dentro da seção e leva o `parentchunk_id` dela. A busca encontra pelo filho, que é curto e preciso, e quem responde lê o pai, que tem o contexto.
 
 ```
 site monta o pacote ──► grava os PAIS no Redis ──► entrega o zip
-                                                       │
-GPU corta os FILHOS dentro de cada pai, com o pai_id ◄─┘ ──► Qdrant
-                                                       │
-site confirma: todo pai_id dos filhos existe no Redis ◄┘
+                                                              │
+GPU corta os FILHOS dentro de cada pai, com o parentchunk_id ◄┘ ──► Qdrant
+                                                                       │
+site confirma: todo parentchunk_id dos filhos existe no Redis ◄────────┘
 ```
 
 | Regra | Onde |
@@ -232,7 +232,7 @@ site confirma: todo pai_id dos filhos existe no Redis ◄┘
 | Cabeçalho, rodapé e número de página ficam fora do texto. | `chunker._ler` |
 | Tabela e figura pertencem à seção onde aparecem e vão em listas próprias do pai. | `chunker.gerar_pais` |
 | O pai é gravado antes de o pacote sair. Com o Redis fora do ar, não sai pacote. | `vetorizacao.montar_pacote` |
-| O `pai_id` sai do conteúdo. Corrigir o texto cria um pai novo e não mexe no que os filhos antigos usam. | `chunker.id_do_pai` |
+| O `parentchunk_id` sai do conteúdo. Corrigir o texto cria um pai novo e não mexe no que os filhos antigos usam. | `chunker.id_do_pai` |
 | Pai sem nenhum filho é apagado na confirmação seguinte, depois de 7 dias. | `redis_rag.podar_pais` |
 
 Nos 160 documentos extraídos até 11/12/2026 são 2.767 pais, com mediana de 2.267 caracteres, e ocupam 12 MB.
@@ -260,11 +260,11 @@ qdrant = QdrantClient(url=f"{SITE}/api/qdrant", port=443, api_key=chave, check_c
 
 # a busca híbrida completa, com os modelos, está na mensagem do bloco 4
 filhos = [p.payload for p in qdrant.query_points(colecao, query=vetor, using="vetor_denso", limit=5).points]
-ids  = list({f["pai_id"] for f in filhos if f.get("pai_id")})
+ids  = list({f["parentchunk_id"] for f in filhos if f.get("parentchunk_id")})
 pais = requests.post(f"{SITE}/api/rag/pais", headers=H, json={"ids": ids}).json()["pais"]
 
 f = filhos[0]
-pais[f["pai_id"]]["texto"]        # a seção; também secao, paginas, tabelas, figuras, documento
+pais[f["parentchunk_id"]]["texto"]        # a seção; também secao, paginas, tabelas, figuras, documento
 figura = requests.get(f"{SITE}/api/rag/imagem/{f['figura']}", headers=H).content          # se tipo == "figura"
 pagina = requests.get(f"{SITE}/api/rag/pagina/{f['pdf_id']}/{f['pagina_pdf']}", headers=H).content
 pdf    = requests.get(f"{SITE}/api/rag/pdf/{f['pdf_id']}", params={"pagina": f["pagina_pdf"]}, headers=H).content
@@ -275,7 +275,7 @@ artigo = requests.get(f"{SITE}/api/rag/artigo/{f['pdf_id']}", headers=H).json() 
 
 As rotas de imagem devolvem só os bytes (JPEG ou PNG). O cabeçalho `X-Origem` diz se veio do `redis` ou do `bucket`.
 
-Em `/api/qdrant` passam as rotas da lista `vetorizacao.LEITURA` (coleções, `query`, `search`, `scroll`, `count`, `facet` e pontos por id), com até 1.000 pontos por pedido. Qualquer outra responde 403. As coleções `sb100` e `sb100_clone`, gravadas pelos scripts de antes do site, não têm `pdf_id`, `figura` nem `pai_id`: nelas a busca funciona, mas o trecho não leva à seção nem à imagem.
+Em `/api/qdrant` passam as rotas da lista `vetorizacao.LEITURA` (coleções, `query`, `search`, `scroll`, `count`, `facet` e pontos por id), com até 1.000 pontos por pedido. Qualquer outra responde 403. As coleções `sb100` e `sb100_clone`, gravadas pelos scripts de antes do site, não têm `pdf_id`, `figura` nem `parentchunk_id`: nelas a busca funciona, mas o trecho não leva à seção nem à imagem.
 
 ## Estrutura do repositório
 
@@ -330,6 +330,7 @@ scripts/                     operação do acervo e do banco
   testar_documento_rag.py    testa as rotas do PDF original e do artigo inteiro (sem rede)
   testar_portas.py           tenta abrir todas as rotas sem login e com o cargo errado (sem rede)
   testar_abas_docs.py        confere se as abas APIs e Banco de dados batem com as rotas e as migrações (sem rede)
+  testar_metadados.py        confere se o card de metadados da aba Extração lista os campos que vão ao Qdrant (sem rede)
   checar_tudo.py             roda todas as conferências e devolve um veredito
   checar_rls.py, checar_deploy.py, testar_acesso.py, diag_supabase.py, inspect_schema.py
   criar_usuario.py           cria usuário no Supabase Auth pela linha de comando

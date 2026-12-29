@@ -1242,7 +1242,7 @@ def vet_tarefa(tid: str, pedido: Request):
 
 # ── leitura para o RAG: pais e imagens do Redis, artigo do banco, PDF do bucket ──
 # O agente busca os filhos no Qdrant e vem aqui com o que está no payload deles:
-# pai_id, figura e pdf_id + pagina_pdf. Entra com X-RAG-Token ou com login. A aba
+# parentchunk_id, figura e pdf_id + pagina_pdf. Entra com X-RAG-Token ou com login. A aba
 # Vetorização mostra estas rotas prontas para enviar a quem vai recuperar.
 
 class PedidoPais(BaseModel):
@@ -1259,11 +1259,11 @@ def rag_pais(ped: PedidoPais, pedido: Request):
     return {"pais": redis_rag.ler_pais(ped.ids)}
 
 
-@app.get("/api/rag/pai/{pai_id}", tags=["rag"])
-def rag_pai(pai_id: str, pedido: Request):
+@app.get("/api/rag/pai/{parentchunk_id}", tags=["rag"])
+def rag_pai(parentchunk_id: str, pedido: Request):
     """Uma seção: texto corrido, tabelas, figuras (com o caminho da imagem) e páginas."""
     auth.exigir_rag_ou_usuario(pedido, sb)
-    x = redis_rag.ler_pais([pai_id]).get(pai_id)
+    x = redis_rag.ler_pais([parentchunk_id]).get(parentchunk_id)
     if not x:
         raise HTTPException(404, "não há pai com esse id")
     return x

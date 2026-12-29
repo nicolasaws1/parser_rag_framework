@@ -23,7 +23,7 @@ estratégia vem no pacote. Os modelos estão em vetorizador/embeddings.py.
 
 Coleção com pai e filho: os pais (seções do artigo) já estão no Redis do site
 quando o pacote é baixado. Aqui os filhos são cortados dentro deles e levam o
-`pai_id`. Este script não fala com o Redis.
+`parentchunk_id`. Este script não fala com o Redis.
 
 Documento que já tem pontos na coleção (gravados por aqui ou pelos scripts
 antigos) é pulado antes de calcular, a menos que se passe --substituir: aí os
@@ -172,7 +172,7 @@ def ligar_aos_pais(trechos: list[dict], paginas: list[dict], arquivo: Path, d: d
                  "desta máquina e o do site são de versões diferentes: atualize os dois e baixe "
                  "o pacote de novo")
     for c in trechos:
-        c["pai_id"] = do_site[c["pai"]] if c.get("pai") is not None else None
+        c["parentchunk_id"] = do_site[c["pai"]] if c.get("pai") is not None else None
 
 
 # ───────────────────────────── principal ────────────────────────────────────

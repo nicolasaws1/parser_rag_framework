@@ -31,7 +31,7 @@ metadado da coleção e viaja no pacote). Tabela e figura são iguais em todas:
 
 Pai e filho (opcional, também escolhido na criação da coleção): o texto corrido é
 primeiro dividido em pais, as seções do artigo, e a estratégia corta os filhos
-dentro de cada pai. Só os filhos viram pontos no Qdrant; cada um leva o `pai_id`
+dentro de cada pai. Só os filhos viram pontos no Qdrant; cada um leva o `parentchunk_id`
 do seu pai, que fica no Redis (api/redis_rag.py). Ver `gerar_pais`.
 
 As quatro do LangChain são as mesmas definições do estudo de chunking do TG
@@ -669,6 +669,12 @@ def id_do_pai(colecao: str, pdf_id: str, pai: dict, estrategia: str | None) -> s
     return str(uuid.uuid5(_NS, f"pai|{colecao}|{pdf_id}|{resumo}|{versao(estrategia, 'secao')}"))
 
 
+def _preenchido(v) -> str:
+    """O valor da curadoria, ou vazio quando ela escreveu que não há."""
+    v = str(v or "").strip()
+    return "" if v.lower() in ("n/a", "na", "-", "não aplicável", "não disponível", "não informado") else v
+
+
 def montar_payload(chunk: dict, doc: dict, colecao: str, modelos: dict,
                    ingestao: str, tamanho: int = TAMANHO,
                    sobreposicao: int = SOBREPOSICAO, estrategia: str | None = None,
@@ -709,6 +715,8 @@ def montar_payload(chunk: dict, doc: dict, colecao: str, modelos: dict,
         "nutrientes": m.get("nutrients") or "",
         "culturas": m.get("crops") or "",
         "ferramentas": m.get("tools") or "",
+        # páginas na revista (456-462), para a referência; a página do PDF é `pagina_pdf`
+        "paginas_publicacao": _preenchido(m.get("pages")),
         # ── novas ──
         "pdf_id": doc["pdf_id"],
         "pdf_file": doc.get("pdf_file"),
@@ -725,8 +733,8 @@ def montar_payload(chunk: dict, doc: dict, colecao: str, modelos: dict,
     if chunk.get("secao"):
         p["secao"] = chunk["secao"]
     if pais:
-        p["pai_id"] = chunk.get("pai_id")        # chave do pai no Redis
-        p["pai_indice"] = chunk.get("pai")       # posição dele no documento
+        p["parentchunk_id"] = chunk.get("parentchunk_id")        # chave do pai no Redis
+        p["parentchunk_indice"] = chunk.get("pai")       # posição dele no documento
     if chunk["tipo"] == "tabela" and chunk.get("tabela_html"):
         p["tabela_html"] = chunk["tabela_html"]
     if chunk["tipo"] == "figura":

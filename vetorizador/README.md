@@ -68,8 +68,8 @@ não abre seção. Definições iguais às do estudo de chunking do TG; código 
 ### Pai e filho
 
 Também escolhido na criação da coleção, e também não muda. Os trechos são cortados
-dentro das seções do artigo e levam `pai_id` (a seção, guardada no Redis do site) e
-`pai_indice`. O pacote já sai com os pais prontos, e este lado não fala com o Redis.
+dentro das seções do artigo e levam `parentchunk_id` (a seção, guardada no Redis do site) e
+`parentchunk_indice`. O pacote já sai com os pais prontos, e este lado não fala com o Redis.
 O código da GPU e o do site precisam ser da mesma versão: se o corte das seções não
 bater, o script para e avisa. Nessas coleções, `--colecao` para outra não funciona:
 baixe um pacote dela. Ver "Pai e filho, e o Redis" no README da raiz.

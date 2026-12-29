@@ -973,6 +973,23 @@
       </div>
       <div id="up-resultado"></div>
     </div>
+    <div class="up-card" id="ext-meta">
+      <h3>Metadados que vão junto na vetorização</h3>
+      <div class="up-sub">Só o texto do trecho vira vetor. Os outros campos vão ao lado dele no Qdrant e servem para
+        citar a fonte, filtrar a busca e chegar à imagem, à página do PDF e à seção do artigo.</div>
+      <div class="up-passos">
+        <div class="up-passo"><b>1. NA EXTRAÇÃO</b>
+          Texto, tabelas e figuras vão para o banco. As imagens vão para o bucket e para o Redis, sozinhas.
+          Ainda não existe trecho nem <code>parentchunk_id</code>.</div>
+        <div class="up-passo"><b>2. AO MONTAR O PACOTE</b>
+          Na aba Vetorização. Se a coleção usa pai e filho, o site corta as seções, cria o <code>parentchunk_id</code> de cada
+          uma e grava no Redis.</div>
+        <div class="up-passo"><b>3. NA GPU</b>
+          O notebook corta os trechos, põe em cada um os campos abaixo, com o <code>parentchunk_id</code> da seção dele, e envia
+          ao Qdrant.</div>
+      </div>
+      <div id="ext-meta-campos"></div>
+    </div>
   </div>
   <div class="home" id="view-vet" style="display:none">
     <div class="home-hero recolhido" id="hero-vet" onclick="alternarHeroAba('vet')" title="Clique para expandir">
@@ -2281,8 +2298,8 @@ function ragRotas(){
     l(["Trechos por filtro, sem pergunta","POST",q+"/collections/"+nome+"/points/scroll","<code>filter</code>, por exemplo pelo <code>pdf_id</code>"])+
     l(["As coleções que existem","GET",q+"/collections","nada"])+
     g("Redis: a seção e as imagens do trecho encontrado")+
-    l(["Seções do artigo de onde os trechos saíram, com tabelas e figuras; até 200 por vez","POST",b+"/pais",'<code>pai_id</code> dos trechos, em <code>{"ids": [...]}</code>'])+
-    l(["Uma seção só, em texto (até 4.400 caracteres; a muito longa vem em partes)","GET",b+"/pai/{pai_id}","<code>pai_id</code> do trecho"])+
+    l(["Seções do artigo de onde os trechos saíram, com tabelas e figuras; até 200 por vez","POST",b+"/pais",'<code>parentchunk_id</code> dos trechos, em <code>{"ids": [...]}</code>'])+
+    l(["Uma seção só, em texto (até 4.400 caracteres; a muito longa vem em partes)","GET",b+"/pai/{parentchunk_id}","<code>parentchunk_id</code> do trecho"])+
     l(["Imagem de uma figura ou gráfico","GET",b+"/imagem/{figura}","<code>figura</code> do trecho"])+
     l(["Imagem da página inteira","GET",b+"/pagina/{pdf_id}/{pagina_pdf}","<code>pdf_id</code> e <code>pagina_pdf</code> do trecho"])+
     g("Documento: o PDF e o artigo, para mostrar a quem perguntou")+
@@ -2301,7 +2318,7 @@ function ragColecao(erro){
 }
 function _ragPodeTestar(){
   var c=_ragCol(), b=el("rag-btn-teste");
-  b.disabled=!((c&&c.pontos)||RAG_EX.pai_id||RAG_EX.imagem);
+  b.disabled=!((c&&c.pontos)||RAG_EX.parentchunk_id||RAG_EX.imagem);
   b.title=b.disabled?"Ainda não há trecho, seção nem imagem para testar":"";
 }
 async function ragSituacao(){
@@ -2327,8 +2344,8 @@ function ragTexto(){
     "Chave, a mesma para os dois: "+ch,
     "  Qdrant, encontra os trechos:         "+s+"/api/qdrant   (chave no cabeçalho api-key)",
     "  Seção, imagens, PDF e artigo:        "+b+"   (chave no cabeçalho X-RAG-Token)","",
-    "Coleção: "+col+(c?" ("+c.pontos.toLocaleString("pt-BR")+" trechos"+(_ragAntiga(c)?", coleção antiga: os trechos não têm pai_id, pdf_id nem figura, e a segunda parte não se aplica)"
-        :i.pais?", com pai e filho)":", sem pai e filho: os trechos não têm pai_id)"):"")+
+    "Coleção: "+col+(c?" ("+c.pontos.toLocaleString("pt-BR")+" trechos"+(_ragAntiga(c)?", coleção antiga: os trechos não têm parentchunk_id, pdf_id nem figura, e a segunda parte não se aplica)"
+        :i.pais?", com pai e filho)":", sem pai e filho: os trechos não têm parentchunk_id)"):"")+
       ". Para ver as outras: qdrant.get_collections()",
     "Cada trecho tem dois vetores. A pergunta precisa passar pelos mesmos modelos:",
     "  vetor_denso     "+denso,
@@ -2353,11 +2370,11 @@ function ragTexto(){
     "trechos = [p.payload for p in achados]   # content, titulo, autores, ano, pagina_pdf, tipo...","",
     "# 2. A seção do artigo, as imagens, a página do PDF e o artigo de cada trecho",
     'H = {"X-RAG-Token": CHAVE}',
-    'ids = list({t["pai_id"] for t in trechos if t.get("pai_id")})',
+    'ids = list({t["parentchunk_id"] for t in trechos if t.get("parentchunk_id")})',
     'pais = requests.post(f"{SITE}/api/rag/pais", headers=H, json={"ids": ids}).json()["pais"]',
     "for t in trechos:",
     '    print(t.get("titulo"), "| página", t.get("pagina_pdf"), "|", t["content"][:80])',
-    '    secao = pais.get(t.get("pai_id"))   # texto, secao, documento, paginas, tabelas, figuras; None sem pai e filho',
+    '    secao = pais.get(t.get("parentchunk_id"))   # texto, secao, documento, paginas, tabelas, figuras; None sem pai e filho',
     "    # em bytes: imagens (JPEG ou PNG) e a página do PDF. Sem pagina, /pdf devolve o arquivo inteiro",
     '    if t.get("pdf_id"):',
     '        pagina = requests.get(f"{SITE}/api/rag/pagina/{t[\'pdf_id\']}/{t[\'pagina_pdf\']}", headers=H).content',
@@ -2370,7 +2387,7 @@ function ragTexto(){
   if(RAG_EX.imagem) t.push('curl -H "X-RAG-Token: '+ch+'" -o figura.jpg "'+b+"/imagem/"+encodeURI(RAG_EX.imagem)+'"');
   if(RAG_EX.pdf_id) t.push('curl -H "X-RAG-Token: '+ch+'" -o pagina.jpg "'+b+"/pagina/"+RAG_EX.pdf_id+"/"+RAG_EX.pagina+'"');
   if(RAG_EX.pdf_id) t.push('curl -H "X-RAG-Token: '+ch+'" -o pagina.pdf "'+b+"/pdf/"+RAG_EX.pdf_id+"?pagina="+RAG_EX.pagina+'"');
-  if(RAG_EX.pai_id) t.push('curl -H "X-RAG-Token: '+ch+'" "'+b+"/pai/"+RAG_EX.pai_id+'"');
+  if(RAG_EX.parentchunk_id) t.push('curl -H "X-RAG-Token: '+ch+'" "'+b+"/pai/"+RAG_EX.parentchunk_id+'"');
   return t.join("\n");
 }
 function ragMensagem(){
@@ -2441,8 +2458,8 @@ async function ragTestar(){
     return "<b>Qdrant, um trecho</b> em "+x.ms()+" ms: "+esc(p.titulo||p.file||"")+(p.pagina_pdf?", página "+esc(p.pagina_pdf):"")+
       '<br><span style="color:var(--cinza)">'+esc((p.content||"").slice(0,220))+"…</span>";
   });
-  if(RAG_EX.pai_id) await tenta("Redis, seção", async function(){
-    var x=await ler(API+"/rag/pai/"+RAG_EX.pai_id), j=await x.r.json();
+  if(RAG_EX.parentchunk_id) await tenta("Redis, seção", async function(){
+    var x=await ler(API+"/rag/pai/"+RAG_EX.parentchunk_id), j=await x.r.json();
     return "<b>Redis, uma seção</b> em "+x.ms()+" ms: "+esc(j.secao||"(sem título)")+", de "+esc(j.documento||j.arquivo||"")+
       '<br><span style="color:var(--cinza)">'+esc((j.texto||"").slice(0,220))+"…</span>";
   });
@@ -2514,7 +2531,7 @@ function vetEstrategiaDica(){
 /* pai e filho: os pais ficam no Redis do servidor (api/redis_rag.py) */
 var VET_PAIS={
   "":"A busca devolve só o trecho encontrado.",
-  secao:"Os trechos são cortados dentro de cada seção e levam o pai_id dela. A busca encontra pelo trecho, que é preciso, e o agente lê a seção inteira (400 a 4.400 caracteres), com as tabelas e figuras dela, direto do Redis."
+  secao:"Os trechos são cortados dentro de cada seção e levam o parentchunk_id dela. A busca encontra pelo trecho, que é preciso, e o agente lê a seção inteira (400 a 4.400 caracteres), com as tabelas e figuras dela, direto do Redis."
 };
 function vetPaisDica(){
   var s=el("vet-nova-pais"), d=el("vet-pais-dica");
@@ -2878,8 +2895,47 @@ function irExtracaoGPU(){ if(_soAvaliacao()) return;
   var pode=(CARGO!=="leitor");
   ["up-card","ext-escolha"].forEach(function(id){ var c=el(id); if(c) c.style.display=pode?"block":"none"; });
   el("topbar-tit").textContent="Extração"; setNav("gpu");
-  aplicarHeroAba("gpu");
+  aplicarHeroAba("gpu"); extMetaRender();
   extCarregar();
+}
+/* o que chunker.montar_payload grava em cada trecho; scripts/testar_metadados.py confere os dois lados */
+var EXT_META=[
+  {nome:"Do artigo", de:"da curadoria da Squad 1. Campo que ela não preencheu vai vazio", campos:[
+    ["titulo","Título do artigo"],["autores","Autores"],["ano","Ano de publicação"],["doi","DOI"],
+    ["periodico","Revista ou periódico"],["volume","Volume"],["numero","Número da edição"],["editora","Editora"],
+    ["tipo_doc","Tipo de documento (artigo, boletim, tese)"],["instituicao","Instituição"],["local","Local do estudo"],
+    ["cultura","Assunto do documento, o mesmo da categoria da Home"],["culturas","Culturas agrícolas tratadas"],["nutrientes","Nutrientes tratados"],
+    ["palavras_chave","Palavras-chave"],["ferramentas","Ferramentas e técnicas"],
+    ["paginas_publicacao","Páginas na revista, como 456-462, para a referência. Para abrir o PDF, use `pagina_pdf`"]]},
+  {nome:"Do trecho", de:"da extração, com as correções feitas à mão na tela Analisar", campos:[
+    ["content","O texto do trecho. É o único campo que vira vetor"],["tipo","`texto`, `tabela` ou `figura`"],
+    ["pagina_pdf","Página do PDF onde está a maior parte do trecho"],["paginas_pdf","Todas as páginas que o trecho toca"],
+    ["secao","Título da seção. Só em trecho de texto, com a estratégia struct ou com pai e filho"],
+    ["blocos","Blocos da extração que formam o trecho"],["chunk_index","Posição do trecho no documento"],
+    ["chunk_size","Tamanho do trecho, em caracteres"],["origem_texto","Se o texto veio da extração ou de edição manual"],
+    ["extraido_em","Quando o documento foi extraído"]]},
+  {nome:"Só em tabela ou figura", de:"da extração", campos:[
+    ["tabela_html","A tabela em HTML, com linhas e colunas"],["figura","Caminho da imagem recortada. É com ele que a API devolve a imagem"],
+    ["legenda","Legenda da figura no artigo"],["tipo_figura","Gráfico, foto, diagrama..."]]},
+  {nome:"Ligações", de:"do site, para voltar do trecho ao artigo", campos:[
+    ["parentchunk_id","A seção do artigo, guardada no Redis. Só em coleção com pai e filho"],["parentchunk_indice","Posição da seção no documento. Só em coleção com pai e filho"],
+    ["pdf_id","O documento no banco. Leva ao PDF, à página e ao artigo inteiro"],["pdf_file","Nome do arquivo PDF"],
+    ["file","Endereço do documento na curadoria, ou o nome do arquivo"],["colecao","Coleção do Qdrant onde o trecho está"]]},
+  {nome:"Como foi vetorizado", de:"do vetorizador, para saber o que comparar com o quê", campos:[
+    ["ingestao","Quando foi vetorizado"],["estrategia_chunk","Estratégia de corte: recursive, struct, semantic ou fixed"],
+    ["chunk_type","A mesma estratégia, no nome que os scripts antigos usam"],["versao_chunker","Versão das regras de corte"],
+    ["config_chunk","Tamanho escolhido para os trechos"],["config_overlap","Sobreposição entre trechos vizinhos"],
+    ["config_unit","Unidade dos dois campos acima: `char`, caracteres"],
+    ["modelo_denso","Modelo do vetor denso (sentido)"],["modelo_esparso","Modelo do vetor esparso (palavras)"]]}
+];
+function extMetaRender(){
+  var d=el("ext-meta-campos"); if(!d || d.innerHTML) return;
+  d.innerHTML=EXT_META.map(function(g){
+    return '<details class="doc-item"><summary><b style="font-size:13px">'+esc(g.nome)+'</b>'+
+      '<span class="doc-v">'+g.campos.length+' campos</span><span style="font-size:12.5px;color:var(--cinza)">'+esc(g.de)+'</span></summary>'+
+      '<div class="doc-corpo"><div class="doc-rola"><table class="doc-tab"><thead><tr><th>Campo</th><th>O que é</th></tr></thead><tbody>'+
+      g.campos.map(function(c){ return '<tr><td><code>'+esc(c[0])+'</code></td><td>'+_dt(c[1])+'</td></tr>'; }).join("")+
+      '</tbody></table></div></div></details>'; }).join("");
 }
 /* cabeçalho das abas Extração e Vetorização: recolhe como o da Home e lembra na sessão */
 function alternarHeroAba(k){

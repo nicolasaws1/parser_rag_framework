@@ -12,8 +12,8 @@ Duas coisas com regras diferentes moram no mesmo Redis:
 
 Chaves:
 
-    pai:<pai_id>               JSON do pai (chunker.gerar_pais + id, colecao, pdf_id)
-    pais:<colecao>:<pdf_id>    zset dos pai_id do documento; a nota é quando foi gravado
+    pai:<parentchunk_id>               JSON do pai (chunker.gerar_pais + id, colecao, pdf_id)
+    pais:<colecao>:<pdf_id>    zset dos parentchunk_id do documento; a nota é quando foi gravado
     img:<caminho no bucket>    hash: b (os bytes), ct (tipo), etag (a do bucket)
     pag:<pdf_id>:<n>           caminho no bucket da imagem da página n
     ragchaves                  hash: sha256 da chave de acesso -> para quem, quem criou
@@ -416,10 +416,10 @@ def situacao() -> dict:
             n[k] += 1
         if k == "img" and "/figuras/" in resto:
             exemplo.setdefault("imagem", resto)
-        elif k == "pai" and "pai_id" not in exemplo:
+        elif k == "pai" and "parentchunk_id" not in exemplo:
             x = json.loads(_r().get(ch) or b"{}")
             if x.get("paginas"):
-                exemplo |= {"pai_id": resto, "pdf_id": x["pdf_id"], "pagina": x["paginas"][0]}
+                exemplo |= {"parentchunk_id": resto, "pdf_id": x["pdf_id"], "pagina": x["paginas"][0]}
     return {"exemplo": exemplo,
             "pais": n["pai"], "documentos_com_pais": n["pais"], "imagens": n["img"],
             "memoria_mb": round(i.get("used_memory", 0) / 2**20, 1),
