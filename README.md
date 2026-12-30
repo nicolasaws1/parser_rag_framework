@@ -330,6 +330,7 @@ scripts/                     operação do acervo e do banco
   testar_documento_rag.py    testa as rotas do PDF original e do artigo inteiro (sem rede)
   testar_portas.py           tenta abrir todas as rotas sem login e com o cargo errado (sem rede)
   testar_abas_docs.py        confere se as abas APIs e Banco de dados batem com as rotas e as migrações (sem rede)
+  testar_sessao.py           sessão do login, endereço de quem pede e gravação da edição (sem rede)
   testar_metadados.py        confere se o card de metadados da aba Extração lista os campos que vão ao Qdrant (sem rede)
   checar_tudo.py             roda todas as conferências e devolve um veredito
   checar_rls.py, checar_deploy.py, testar_acesso.py, diag_supabase.py, inspect_schema.py
@@ -417,7 +418,7 @@ VM do GCP, o [guia](docs/guia-vm-gcp.md) instala tudo com um script.
 
 ## API
 
-Todas as rotas exigem login ou chave, exceto `/api/health`, `/api/health/vivo` e as duas do próprio login. `python scripts/testar_portas.py` confere isso rota por rota. `/docs`, `/redoc` e `/openapi.json` ficam fechados, porque listam as rotas para quem não fez login. Para usar na sua máquina, suba a API com `API_DOCS=1`.
+Todas as rotas exigem login ou chave, exceto `/api/health`, `/api/health/vivo` e as do próprio login (`login`, `renovar`, `sair` e `eu`). `python scripts/testar_portas.py` confere isso rota por rota. `/docs`, `/redoc` e `/openapi.json` ficam fechados, porque listam as rotas para quem não fez login. Para usar na sua máquina, suba a API com `API_DOCS=1`.
 
 No site, só para admin, a aba **APIs** explica cada rota (o que faz, de onde vem o dado, o que mandar e quem pode usar) e a aba **Banco de dados** explica cada tabela e coluna. O texto das duas fica em `api/documentacao/`, uma pasta fora do git (o repositório é público) que é copiada à mão para o servidor. Quem entrega é `GET /api/documentacao/{aba}`, que exige o cargo admin. Ao criar uma rota ou uma coluna, atualize ali: `python scripts/testar_abas_docs.py` aponta o que faltar.
 

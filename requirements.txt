@@ -1,6 +1,6 @@
 # Backend (API de leitura) + ingestão — servidor SEM GPU
 fastapi
-uvicorn[standard]
+uvicorn[standard]>=0.31   # faixas de rede em FORWARDED_ALLOW_IPS
 supabase
 python-dotenv
 httpx

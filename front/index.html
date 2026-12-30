@@ -698,7 +698,8 @@
     <img class="login-logo" src="/img/logo-ccd-sb100.png" alt="CCD-SB100, Centro Avançado de Pesquisa Smart B100">
     <div class="login-tit"><b>Vetorização Cientométrica</b><small>SQUAD 2</small></div>
     <div class="login-sub">Acesse a plataforma</div>
-    <form class="login-form" onsubmit="entrar(event)">
+    <div id="login-volta" class="login-sub" role="status" style="display:none">Voltando à sua sessão…</div>
+    <form class="login-form" id="login-form" onsubmit="entrar(event)">
       <label>E-mail</label>
       <input id="login-user" type="text" autocomplete="username" placeholder="voce@exemplo.com" autocomplete="username" autofocus>
       <label>Senha</label>
@@ -880,7 +881,8 @@
         <div><label class="eq-lbl">E-mail</label>
           <input id="eq-email" type="email" class="eq-inp" placeholder="pessoa@exemplo.com"></div>
         <div><label class="eq-lbl">Senha provisória (mín. 8)</label>
-          <input id="eq-senha" type="text" class="eq-inp" placeholder="a pessoa troca depois"></div>
+          <input id="eq-senha" type="password" autocomplete="new-password" class="eq-inp" placeholder="a pessoa troca depois">
+          <label style="display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;color:var(--cinza);cursor:pointer"><input type="checkbox" onchange="el('eq-senha').type=this.checked?'text':'password'"> mostrar a senha</label></div>
         <div><label class="eq-lbl">Cargo</label>
           <select id="eq-cargo" class="eq-inp">
             <option value="curador">Curador: lê e edita documentos</option>
@@ -1478,6 +1480,9 @@ function _resumo(pgs){
 async function carregarDocumentos(){
   const r = await apiFetch(API+"/documents");
   if(!r.ok) throw new Error("GET /api/documents -> HTTP "+r.status);
+  // a tela aponta o documento pela posição na lista, e documento novo empurra os
+  // outros: sem refazer a conta, o marcado e o aberto passavam a ser outros
+  const marcados=new Set([...selecionados].map(i=>IDX[i]&&IDX[i].id)), aberto=docAtual===null?null:IDX[docAtual].id;
   IDX = (await r.json()).map(d=>({
     id:d.id, slug:_slugDe(d.pdf_file), arquivo:d.pdf_file,
     n_paginas:d.total_pages||0, meta:_meta(d.meta), thumb:d.thumbnail||"",
@@ -1490,7 +1495,10 @@ async function carregarDocumentos(){
   // o painel mostrava "0 EXTRAIDOS" mesmo com tudo extraido: os conjuntos
   // nasciam vazios e so' eram preenchidos ao abrir um documento na sessao
   extraidos.clear(); vetorizados.clear();
-  IDX.forEach(function(d,i){ if(d.extraido) extraidos.add(i); if(d.vetorizado) vetorizados.add(i); });
+  selecionados.clear();
+  IDX.forEach(function(d,i){ if(d.extraido) extraidos.add(i); if(d.vetorizado) vetorizados.add(i); if(marcados.has(d.id)) selecionados.add(i); });
+  if(aberto!==null){ docAtual=IDX.findIndex(d=>d.id===aberto); if(docAtual<0) docAtual=null; }
+  montarFiltros();
   return IDX;
 }
 async function carregarDoc(i){
@@ -1507,7 +1515,7 @@ async function carregarDoc(i){
     counts:p.counts||_counts(p.blocos||[])
   }));
   DOCS[d.slug] = { slug:d.slug, n_paginas:d.n_paginas, meta:d.meta,
-                   paginas:paginas, resumo:_resumo(paginas),
+                   paginas:paginas, resumo:_resumo(paginas), total_blocos:doc.total_blocos||0,
                    editado:!!doc.editado, editado_em:doc.editado_em||doc.edited_at||null };
   return DOCS[d.slug];
 }
@@ -1543,17 +1551,21 @@ const ICO_APROV='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" str
 const ICO_EXTR='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 13l2 2 4-4"/></svg>';
 const ICO_QDR='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>';
 
+/* "genomica" e "genômica" são a mesma categoria: fica a grafia que mais aparece */
+function _catChave(c){ return _semAcento(c).trim(); }
 function montarFiltros(){
-  const cats = ["todas", ...new Set(IDX.map(d=>d.meta.categoria).filter(Boolean))];
-  const box = el("filtros");
-  box.innerHTML = '<span class="filtro-lbl">Categoria:</span>';
-  cats.forEach(c=>{
+  const grupos={};
+  IDX.forEach(d=>{ const c=d.meta.categoria; if(!_vale(c)) return;
+    const g=grupos[_catChave(c)]=grupos[_catChave(c)]||{n:0,nomes:{}}; g.n++; g.nomes[c]=(g.nomes[c]||0)+1; });
+  if(filtroCat!=="todas" && !grupos[filtroCat]) filtroCat="todas";
+  const box=el("filtros"), botao=(chave,texto)=>{
     const b=document.createElement("button");
-    b.className="filtro"+(c===filtroCat?" ativo":"");
-    b.textContent = c==="todas" ? "Todas" : c;
-    b.onclick=()=>filtrar(c,b);
-    box.appendChild(b);
-  });
+    b.className="filtro"+(chave===filtroCat?" ativo":""); b.textContent=texto;
+    b.onclick=()=>filtrar(chave,b); box.appendChild(b); };
+  box.innerHTML='<span class="filtro-lbl">Categoria:</span>';
+  botao("todas","Todas");
+  Object.keys(grupos).sort((a,b)=>grupos[b].n-grupos[a].n).forEach(k=>
+    botao(k, Object.entries(grupos[k].nomes).sort((a,b)=>b[1]-a[1])[0][0]+" ("+grupos[k].n+")"));
 }
 function mudarSituacao(v){ filtroSit=v; MOSTRANDO=POR_PAGINA||1e9; renderHome(); }
 function montarSituacoes(){ var e=el("sit"); if(e) e.value=filtroSit; }
@@ -1564,7 +1576,7 @@ function mudarOrdem(v){ ordem=v; renderHome(); }
 function docsVisiveis(){
   var idx=IDX.map(function(d,i){ return i; }).filter(function(i){
     var d=IDX[i];
-    if(filtroCat!=="todas" && d.meta.categoria!==filtroCat) return false;
+    if(filtroCat!=="todas" && _catChave(d.meta.categoria)!==filtroCat) return false;
     if(filtroSit==="extraidos"   && !extraidos.has(i))  return false;
     if(filtroSit==="nao"         &&  extraidos.has(i))  return false;
     if(filtroSit==="vetorizados" && !vetorizados.has(i)) return false;
@@ -1584,7 +1596,7 @@ function docsVisiveis(){
   }[ordem];
   return cmp ? idx.sort(cmp) : idx;
 }
-function filtrar(cat,btn){ filtroCat=cat; document.querySelectorAll(".filtro").forEach(b=>b.classList.toggle("ativo",b===btn)); renderHome(); }
+function filtrar(cat,btn){ filtroCat=cat; document.querySelectorAll("#filtros .filtro").forEach(b=>b.classList.toggle("ativo",b===btn)); renderHome(); }
 
 let viewMode = "lista";
 function thumbSrc(slug){
@@ -1633,10 +1645,10 @@ function renderHome(){
         <div class="card-g-thumb">${thumb?`<img src="${thumb}" alt="">`:ICO_PDF}
           <input type="checkbox" class="card-g-chk" ${sel?"checked":""} onchange="toggleSel(${i},this)"></div>
         <div class="card-g-body">
-          <div class="linha-tit">${m.titulo}</div>
-          <div class="card-g-meta">${[_autoresCurto(m,1), m.ano, m.periodico].filter(_vale).concat(["<b>"+d.n_paginas+"</b> páginas"]).join(" · ")}</div>
+          <div class="linha-tit">${esc(m.titulo)}</div>
+          <div class="card-g-meta">${[_autoresCurto(m,1), m.ano, m.periodico].filter(_vale).map(esc).concat(["<b>"+d.n_paginas+"</b> páginas"]).join(" · ")}</div>
           <div class="card-g-chips">
-            ${_vale(m.categoria)?`<span class="mini-chip cat">${m.categoria}</span>`:""}
+            ${_vale(m.categoria)?`<span class="mini-chip cat">${esc(m.categoria)}</span>`:""}
             ${ext?'<span class="mini-chip ok">extraído</span>':(d.na_fila?'<span class="mini-chip fila">na fila</span>':'')}${vet?'<span class="mini-chip vet">vetorizado</span>':''}${d.nao_aprov?'<span class="mini-chip rej" title="Status na curadoria: '+esc(d.curadoria)+DICA_NAO_APROV+'">'+esc(d.curadoria.toLowerCase())+' na curadoria</span>':''}
           </div>
           <button class="btn-abrir" onclick="abrirDoc(${i})" title="Abrir">Abrir
@@ -1650,11 +1662,11 @@ function renderHome(){
           <div class="linha-thumb">${thumb?`<img src="${thumb}" alt="">`:ICO_PDF}</div>
         </div>
         <div class="linha-info">
-          <div class="linha-tit">${m.titulo}</div>
-          <div class="linha-meta">${[_autoresCurto(m,2), m.ano, m.periodico,
-              _vale(m.doi)?"DOI: <code>"+m.doi+"</code>":"",
-              _vale(m.categoria)?'<span class="cat">'+m.categoria+'</span>':"",
-              m.tipo, "<b>"+d.n_paginas+"</b> páginas"].filter(_vale).join(" &nbsp;·&nbsp; ")}</div>
+          <div class="linha-tit">${esc(m.titulo)}</div>
+          <div class="linha-meta">${[...[_autoresCurto(m,2), m.ano, m.periodico].map(esc),
+              _vale(m.doi)?"DOI: <code>"+esc(m.doi)+"</code>":"",
+              _vale(m.categoria)?'<span class="cat">'+esc(m.categoria)+'</span>':"",
+              esc(m.tipo), "<b>"+d.n_paginas+"</b> páginas"].filter(_vale).join(" &nbsp;·&nbsp; ")}</div>
           <div class="linha-descoberto ${ext?"on":""}" id="desc-${i}">
             Parser: <b>${d.n_paginas}</b> páginas · <b>${r.tabelas}</b> tabelas · <b>${r.figuras}</b> figuras · <b>${r.formulas}</b> fórmulas</div>
         </div>
@@ -1827,24 +1839,20 @@ function analisarUm(i){
 /* ── HOME/EXTRACT switch ── */
 function irHome(){ if(_soAvaliacao()) return;  el("view-home").style.display="block"; el("view-extract").style.display="none"; el("view-gpu").style.display="none"; el("view-equipe").style.display="none"; el("view-vet").style.display="none"; esconderFig(); el("topbar-tit").textContent="Home"; setNav("home"); renderHome(); }
 
-function refletirEdicao(lay){
-  var b=el("btn-descartar");
-  if(b) b.style.display = (lay && lay.editado) ? "inline-block" : "none";
-  if(lay && lay.editado) marcarEstado("salvo", lay.editado_em); else marcarEstado("");
-}
 async function abrirDoc(i){ if(_soAvaliacao()) return; 
+  reenviarPendentes();          // o que faltava salvar do documento anterior vai agora
   docAtual=i;   // abrir NAO extrai: quem marca extraido e' o banco, na ingestao
   el("nav-extract").classList.remove("desativado");   // libera a aba Analisar
   const d=IDX[i];
   el("view-home").style.display="none"; el("view-gpu").style.display="none"; el("view-equipe").style.display="none"; el("view-vet").style.display="none"; esconderFig(); el("view-extract").style.display="flex";
   el("topbar-tit").textContent="Analisar"; el("ex-filename").textContent=d.arquivo; setNav("extract");
-  paginaAtual=1; legFiltro="tudo";
+  paginaAtual=1; legFiltro="tudo"; _legVez++; _legCarga="";
   if(!d.extraido){ mostrarNaoExtraido(d, i); return; }
   el("res-legivel").innerHTML='<div class="md-vazio">Carregando…</div>';
   try{ await carregarDoc(i); }
   catch(e){ el("res-legivel").innerHTML='<div class="md-vazio">Erro ao carregar: '+esc(e.message)+'</div>'; return; }
   await renderPagina(); renderMeta(d); mostrarTab("legivel"); ligarHover(); resetVetFoot(i); zoomReset();
-  refletirEdicao(DOCS[d.slug]);
+  pintarEstado();
 }
 
 /* ── EXTRACT: página (imagem + overlays) + markdown ── */
@@ -1852,19 +1860,38 @@ function paginasDoAtual(){ return layoutDe(IDX[docAtual].slug).paginas || []; }
 
 /* Busca os blocos de UMA pagina. O documento vem sem eles: no Boletim 100 os
    5.074 blocos faziam a abertura levar 42 s. Guarda o que ja' baixou. */
-async function garantirBlocos(pg){
+async function garantirBlocos(pg, d){
   if(!pg || pg.blocos!==null) return pg;
-  var d=IDX[docAtual];
+  d=d||IDX[docAtual];
   try{
     var r=await apiFetch(API+"/document/"+d.id+"/pagina/"+pg.n);
     if(!r.ok) throw new Error("HTTP "+r.status);
     var j=await r.json();
-    pg.blocos=j.blocos||[]; pg.counts=_counts(pg.blocos);
+    pg.blocos=j.blocos||[]; pg.counts=_counts(pg.blocos); pg.erro=null;
   }catch(e){
-    pg.blocos=[];                       // nao trava a pagina; o erro aparece no painel
-    console.error("pagina "+pg.n+": "+e.message);
+    // continua null, que é "não lida": marcada como vazia, a tela dizia que não
+    // havia nada na página, e uma edição nela gravava a página sem o texto
+    pg.erro=String(e.message||e);
   }
   return pg;
+}
+/* Lê as páginas que faltam, seis por vez. `aoAndar(feitas, total)` pode devolver
+   false para parar. Devolve quantas não deu para ler. */
+async function carregarPaginas(d, quais, aoAndar){
+  var todas=(DOCS[d.slug].paginas||[]).filter(function(pg){ return pg.blocos===null && quais(pg); });
+  var fila=todas.slice(), feitas=0;
+  async function leva(){
+    while(fila.length){
+      await garantirBlocos(fila.shift(), d); feitas++;
+      if(aoAndar && aoAndar(feitas, todas.length)===false) fila.length=0;
+    }
+  }
+  await Promise.all([1,2,3,4,5,6].map(leva));
+  return todas.filter(function(pg){ return pg.blocos===null; }).length;
+}
+function _pgErro(pg){
+  return '<div class="md-vazio">Não deu para carregar a página '+pg.n+' ('+esc(pg.erro||"sem resposta")+').<br>'+
+    '<button class="up-btn sec" style="margin-top:10px" onclick="renderPagina().then(ligarHover)">Tentar de novo</button></div>';
 }
 async function renderPagina(){
   el("pdf-wrap").style.display="";           // desfaz a camada de "nao extraido"
@@ -1900,7 +1927,7 @@ async function renderPagina(){
     o.className="bbox"; o.dataset.id=b.id;
     o.style.left=(x0*100)+"%"; o.style.top=(y0*100)+"%";
     o.style.width=((x1-x0)*100)+"%"; o.style.height=((y1-y0)*100)+"%";
-    o.innerHTML=`<span class="tag">${TAGS[b.tipo]||b.tipo}</span>`;
+    o.innerHTML=`<span class="tag">${esc(TAGS[b.tipo]||b.tipo)}</span>`;
     wrap.appendChild(o);
   });
 
@@ -1926,105 +1953,160 @@ function pageInpKey(e){
 
 function renderMD(pg){
   const box=el("res-md"); box.innerHTML="";
-  const blocos = pg.blocos||[];
+  if(pg.blocos===null){ box.innerHTML=_pgErro(pg); return; }
+  const blocos = pg.blocos;
   if(!blocos.length){ box.innerHTML='<div class="md-vazio">Sem blocos extraídos nesta página.</div>'; return; }
   blocos.forEach(b=>{
     const div=document.createElement("div");
     div.className="md-block"+(b._novo?" novo":""); div.dataset.id=b.id;
-    const conf = (b.conf!==undefined) ? `<span class="conf">conf ${b.conf}</span>` : "";
-    div.innerHTML=`<span class="lbl">${TAGS[b.tipo]||b.tipo} ${conf}<span class="dica">✎ 2× clique · botão direito p/ adicionar</span></span><button class="md-del" title="Excluir bloco" onclick="excluirBloco('${b.id}')">✕</button><div class="md-content">${esc(b.md||"")}</div>`;
+    const conf = (b.conf!==undefined) ? `<span class="conf">conf ${esc(b.conf)}</span>` : "";
+    div.innerHTML=`<span class="lbl">${esc(TAGS[b.tipo]||b.tipo)} ${conf}<span class="dica">✎ 2× clique · botão direito p/ adicionar</span></span><button class="md-del" title="Excluir bloco" onclick="excluirBloco(this.parentNode.dataset.id)">✕</button><div class="md-content">${esc(b.md||"")}</div>`;
     box.appendChild(div);
     ativarEdicao(div);
   });
   initMdCtx();
 }
-function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+/* Tabela, fórmula e descrição de figura chegam em HTML, da extração ou da edição de
+   alguém. Só ficam as tags de texto e de tabela, sem atributo que rode código. O
+   DOMParser monta o documento sem executar nem baixar nada. */
+var TAGS_LIMPAS=new Set("table thead tbody tfoot tr td th caption sup sub br b strong i em u p div span ul ol li".split(" "));
+function limpo(h){
+  var corpo=new DOMParser().parseFromString("<body>"+String(h||""),"text/html").body;
+  corpo.querySelectorAll("*").forEach(function(e){
+    var tag=e.localName;
+    if(/^(script|style|template|iframe|object|embed|noscript|xmp|plaintext|textarea|title|select)$/.test(tag)){ e.remove(); return; }
+    if(!TAGS_LIMPAS.has(tag) || e.namespaceURI!=="http://www.w3.org/1999/xhtml"){ e.replaceWith.apply(e, Array.from(e.childNodes)); return; }
+    Array.from(e.attributes).forEach(function(a){
+      if(!(/^(colspan|rowspan)$/.test(a.name) && /^\d+$/.test(a.value)) && !(a.name==="class" && a.value==="leg-tabela")) e.removeAttribute(a.name);
+    });
+  });
+  var w=document.createTreeWalker(corpo, NodeFilter.SHOW_COMMENT), fora=[];
+  while(w.nextNode()) fora.push(w.currentNode);
+  fora.forEach(function(c){ c.remove(); });
+  return corpo.innerHTML;
+}
 
 /* ── edição por duplo-clique ── */
 function ativarEdicao(elb){
   const cont=elb.querySelector(".md-content");
   elb.addEventListener("dblclick",()=>{
     if(elb.classList.contains("editando")) return;
+    cont._antes=cont.innerText;
     elb.classList.add("editando"); cont.setAttribute("contenteditable","true"); cont.focus();
     const sel=window.getSelection(), r=document.createRange(); r.selectNodeContents(cont); sel.removeAllRanges(); sel.addRange(r);
   });
   cont.addEventListener("blur",()=>{
     elb.classList.remove("editando"); cont.removeAttribute("contenteditable");
+    if(cont.innerText===cont._antes) return;       // abriu e fechou sem mexer: não é edição
     salvarEdicao(elb.dataset.id, cont.innerText, "md");
   });
   cont.addEventListener("keydown",e=>{ if(e.key==="Escape"||(e.key==="Enter"&&(e.ctrlKey||e.metaKey))){ e.preventDefault(); cont.blur(); } });
 }
 /* ── persistência da edição + sincronia MD ⇄ Legível ── */
-function findBloco(id){
+function acharBloco(id){
   var lay=DOCS[IDX[docAtual].slug], pgs=(lay&&lay.paginas)||[];
-  for(var i=0;i<pgs.length;i++){ var bs=pgs[i].blocos||[]; for(var j=0;j<bs.length;j++){ if(bs[j].id===id) return bs[j]; } }
+  for(var i=0;i<pgs.length;i++){ var bs=pgs[i].blocos||[]; for(var j=0;j<bs.length;j++){ if(bs[j].id===id) return {b:bs[j], pg:pgs[i], j:j}; } }
   return null;
 }
 function salvarEdicao(id, texto, origem){
-  var b=findBloco(id); if(!b) return;
-  b.md = (texto||"").trim();
+  var x=acharBloco(id); if(!x) return;
+  x.b.md = (texto||"").trim();
   if(origem==="md") renderLegivel(_pgAtual); else renderMD(_pgAtual);
-  persistir();
+  persistir(x.pg.n);        // a página do bloco: com um filtro ligado, não é a que está aberta
 }
 
 /* ── grava no servidor ──
-   Antes a edição só existia na memória da página: um F5 e ela sumia. Agora vai
-   para PUT /api/document/{id}/edicao, que mantém UM arquivo de edição por
-   documento, sobrescrito — o resultado da extração continua intacto embaixo.
-   Manda o layout inteiro porque é o que o servidor guarda; o debounce evita uma
-   requisição por tecla quando se edita vários blocos seguidos. */
-var _tPersist=null, _persistPend=false, _pgsSujas=new Set();
-function persistir(pg){
-  if(docAtual===null) return;
-  var n=(pg&&pg.n)||(_pgAtual&&_pgAtual.n); if(n) _pgsSujas.add(n);
-  _persistPend=true; marcarEstado("pendente");
-  clearTimeout(_tPersist);
-  _tPersist=setTimeout(enviarEdicao, 800);
+   PUT /api/document/{id}/edicao mantém UMA edição por documento, por cima da
+   extração, que continua intacta. Vão só as páginas mexidas: o layout inteiro do
+   Boletim 100 dá 2,3 MB. A espera de 800 ms evita um pedido por bloco.
+   Cada documento tem a sua pendência, pelo id. Com uma só para todos, abrir outro
+   documento antes de salvar perdia a edição do primeiro e gravava a mesma página
+   do segundo, vazia se ela ainda não tivesse sido aberta. */
+var _PEND={};
+function persistir(n){
+  if(docAtual===null || !n) return;
+  var d=IDX[docAtual], p=_PEND[d.id];
+  if(!p) p=_PEND[d.id]={id:d.id, lay:DOCS[d.slug], sujas:new Set(), t:null, indo:false, ate:0, est:null};
+  p.sujas.add(n);
+  _pendEstado(p, "pendente"); _pendAgendar(p, 800);
 }
-async function enviarEdicao(){
+function _pendAgendar(p, ms){
+  clearTimeout(p.t);
+  p.t=setTimeout(function(){ enviarEdicao(p.id); }, Math.max(ms, p.ate-Date.now()));   // p.ate: fim da espera do limite
+}
+function _pendEstado(p, estado, extra){ p.est=[estado, extra]; pintarEstado(); }
+function reenviarPendentes(){ Object.keys(_PEND).forEach(function(id){ _pendAgendar(_PEND[id], 0); }); }
+/* o aviso ao lado do nome do arquivo: a situação do documento aberto e, se ele
+   está em dia, se ainda falta salvar outro */
+function pintarEstado(){
   if(docAtual===null) return;
-  var d=IDX[docAtual], lay=DOCS[d.slug]; if(!lay) return;
-  // manda so' as paginas mexidas: o layout inteiro do Boletim 100 da' 2,3 MB
-  var sujas=_pgsSujas;
-  var corpo={ layout:(lay.paginas||[]).filter(function(p){ return sujas.has(p.n); })
-                                      .map(function(p){ return {n:p.n, blocos:p.blocos||[]}; }) };
-  if(!corpo.layout.length){ _persistPend=false; marcarEstado(""); return; }
-  marcarEstado("salvando");
+  var d=IDX[docAtual], p=_PEND[d.id], lay=DOCS[d.slug], b=el("btn-descartar");
+  if(b) b.style.display=(lay && lay.editado) ? "inline-block" : "none";
+  if(p && p.est) marcarEstado(p.est[0], p.est[1]);
+  else if(Object.keys(_PEND).length) marcarEstado("outro");
+  else if(lay && lay.editado) marcarEstado("salvo", lay.editado_em);
+  else marcarEstado("");
+}
+async function enviarEdicao(id){
+  var p=_PEND[id]; if(!p || p.indo || !TOKEN) return;
+  clearTimeout(p.t);
+  var ns=Array.from(p.sujas); p.sujas.clear();            // o que mudar durante o envio volta para a lista
+  var devolver=function(){ ns.forEach(function(n){ p.sujas.add(n); }); };
+  var layout=(p.lay.paginas||[]).filter(function(pg){ return ns.indexOf(pg.n)>=0 && Array.isArray(pg.blocos); })   // página não lida nunca vai
+    .map(function(pg){ return pg.blocos.length ? {n:pg.n, blocos:pg.blocos} : {n:pg.n, blocos:[], esvaziada:true}; });
+  if(!layout.length){ if(!p.sujas.size) delete _PEND[id]; pintarEstado(); return; }
+  p.indo=true; _pendEstado(p, "salvando");
   try{
-    var r=await apiFetch(API+"/document/"+d.id+"/edicao",
-      {method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify(corpo)});
+    var r=await apiFetch(API+"/document/"+id+"/edicao",
+      {method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify({layout:layout})});
     if(r.status===429){
       var espera=parseInt(r.headers.get("Retry-After")||"20",10);
-      marcarEstado("espera", espera);
-      _tPersist=setTimeout(enviarEdicao, (espera+1)*1000);   // reenvia sozinho
-      return;
+      devolver(); p.ate=Date.now()+(espera+1)*1000;
+      _pendEstado(p, "espera", espera); _pendAgendar(p, 0);
+    }else if(r.status===401){                              // reenvia quando a pessoa entrar de novo
+      devolver(); _pendEstado(p, "erro", "entre de novo para salvar");
+    }else if(r.status>=400 && r.status<500){               // repetir daria no mesmo
+      var j4=await r.json().catch(function(){ return {}; });
+      devolver(); _pendEstado(p, "erro", typeof j4.detail==="string" ? j4.detail : "HTTP "+r.status);
+    }else if(!r.ok){ throw new Error("HTTP "+r.status);
+    }else{
+      var j=await r.json();
+      p.lay.editado=true; p.lay.editado_em=j.edited_at||null; p.est=null;
+      if(p.sujas.size){ _pendEstado(p, "pendente"); _pendAgendar(p, 800); }
+      else{ if(_PEND[id]===p) delete _PEND[id]; pintarEstado(); }
     }
-    if(!r.ok) throw new Error("HTTP "+r.status);
-    var j=await r.json();
-    _persistPend=false; _pgsSujas.clear();
-    marcarEstado("salvo", j.editado_em||j.edited_at);
   }catch(e){
-    marcarEstado("erro", String(e.message||e));
-  }
+    devolver(); _pendEstado(p, "erro", String(e.message||e)+"; nova tentativa em 15 s"); _pendAgendar(p, 15000);
+  }finally{ p.indo=false; }
 }
 async function descartarEdicao(){
   if(docAtual===null) return;
-  var d=IDX[docAtual];
+  var i=docAtual, d=IDX[i], p=_PEND[d.id];
   if(!confirm("Descartar as alterações e voltar ao texto que a extração produziu?")) return;
+  if(p){ clearTimeout(p.t); delete _PEND[d.id];
+    while(p.indo) await new Promise(function(ok){ setTimeout(ok, 100); });    // senão a gravação chegaria depois do descarte
+    clearTimeout(p.t); }
   try{
     var r=await apiFetch(API+"/document/"+d.id+"/edicao",{method:"DELETE"});
     if(!r.ok) throw new Error("HTTP "+r.status);
     delete DOCS[d.slug];                 // força recarregar do servidor
-    marcarEstado("");
-    await abrirDoc(docAtual);
+    await abrirDoc(i);
   }catch(e){ marcarEstado("erro", String(e.message||e)); }
+}
+/* edited_at vem em UTC: mostra a hora daqui, e o dia quando não é hoje */
+function _quandoSalvo(iso){
+  var q=iso ? new Date(_utc(iso)) : null; if(!q || isNaN(q)) return "";
+  var h=q.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+  return q.toDateString()===new Date().toDateString() ? " às "+h : " em "+q.toLocaleDateString("pt-BR")+", "+h;
 }
 function marcarEstado(estado, extra){
   var el_=el("edicao-estado"); if(!el_) return;
   var mapa={
     pendente:["alteração não salva","#b45309"],
     salvando:["salvando…","#6b7280"],
-    salvo:["salvo"+(extra?" às "+String(extra).slice(11,16):""),"#15803d"],
+    salvo:["salvo"+_quandoSalvo(extra),"#15803d"],
+    outro:["outro documento ainda está sendo salvo","#b45309"],
     espera:["limite atingido, salva em "+extra+"s","#b45309"],
     erro:["não salvou: "+(extra||""),"#b91c1c"]
   };
@@ -2035,7 +2117,7 @@ function marcarEstado(estado, extra){
 }
 /* avisa antes de sair com edição pendente */
 window.addEventListener("beforeunload", function(e){
-  if(_persistPend){ e.preventDefault(); e.returnValue=""; }
+  if(Object.keys(_PEND).length){ e.preventDefault(); e.returnValue=""; }
 });
 
 
@@ -2051,7 +2133,8 @@ window.addEventListener("beforeunload", function(e){
 var _upArq=null, _upOcupado=false;
 /* fetch não informa o andamento do envio; o XMLHttpRequest informa. Devolve o
    que o resto do código precisa da resposta: status, ok e o JSON. */
-function enviarComProgresso(url, fd, aoEnviar){
+async function enviarComProgresso(url, fd, aoEnviar){
+  await tokenEmDia();
   return new Promise(function(ok, falha){
     var x=new XMLHttpRequest();
     x.open("POST", url);
@@ -3268,32 +3351,45 @@ async function remConfirmar(){
 var EQUIPE = [], MEU_ID = null;
 /* Editar e remover: so' admin, e o backend confere de novo — o botao escondido
    no front nao e' protecao, e' conveniencia. */
-async function editarIntegrante(uid){
-  var p = (EQUIPE||[]).filter(function(x){return x.id===uid;})[0] || {};
-  var nome = prompt("Nome de "+(p.name||"integrante")+":", p.name||"");
-  if(nome===null) return;
-  var cargo = prompt("Cargo (admin, curador, leitor ou avaliador):", p.role||"curador");
-  if(cargo===null) return;
-  cargo = String(cargo).trim().toLowerCase();
-  var senha = prompt("Nova senha (deixe em branco para não trocar):", "");
-  if(senha===null) return;
-  var corpo = {nome: nome.trim(), cargo: cargo};
-  if(senha.trim()) corpo.senha = senha.trim();
+function editarIntegrante(uid){
+  var p=EQUIPE.filter(function(x){ return x.id===uid; })[0]; if(!p) return;
+  abrirPainel("Editar integrante",
+    '<form id="ei-form" onsubmit="salvarIntegrante(event)" autocomplete="off">'+
+    '<label class="eq-lbl" for="ei-nome">Nome</label><input id="ei-nome" class="eq-inp">'+
+    '<label class="eq-lbl" for="ei-cargo" style="margin-top:12px;display:block">Cargo</label><select id="ei-cargo" class="eq-inp">'+el("eq-cargo").innerHTML+'</select>'+
+    '<label class="eq-lbl" for="ei-senha" style="margin-top:12px;display:block">Nova senha (em branco, não muda)</label>'+
+    '<input id="ei-senha" type="password" class="eq-inp" autocomplete="new-password" placeholder="mínimo de 8 caracteres">'+_verSenha("ei-senha")+
+    '<div id="ei-erro" role="alert" style="min-height:18px;font-size:12.5px;color:var(--vermelho);margin-top:8px"></div>'+
+    '<div class="up-acoes"><button type="submit" class="up-btn" id="ei-salvar">Salvar</button>'+
+    '<button type="button" class="up-btn sec" onclick="fecharPainel()">Cancelar</button></div></form>');
+  el("ei-form").dataset.uid=uid; el("ei-nome").value=p.name||""; el("ei-cargo").value=p.role||"leitor"; el("ei-nome").focus();
+}
+function _verSenha(id){
+  return '<label style="display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;color:var(--cinza);cursor:pointer">'+
+    '<input type="checkbox" onchange="el(\''+id+'\').type=this.checked?\'text\':\'password\'"> mostrar a senha</label>';
+}
+async function salvarIntegrante(e){
+  e.preventDefault();
+  var uid=el("ei-form").dataset.uid, senha=el("ei-senha").value, b=el("ei-salvar"), erro=el("ei-erro");
+  var corpo={nome:el("ei-nome").value.trim(), cargo:el("ei-cargo").value};
+  if(!corpo.nome){ erro.textContent="Escreva o nome."; return; }
+  if(senha && senha.length<8){ erro.textContent="A senha precisa de pelo menos 8 caracteres."; return; }
+  if(senha) corpo.senha=senha;
+  b.disabled=true; b.textContent="Salvando…"; erro.textContent="";
   try{
-    var r = await apiFetch(API+"/equipe/"+uid, {method:"PATCH",
+    var r=await apiFetch(API+"/equipe/"+uid, {method:"PATCH",
       headers:{"Content-Type":"application/json"}, body:JSON.stringify(corpo)});
-    var j = await r.json();
+    var j=await r.json();
     if(!r.ok) throw new Error(j.detail||("HTTP "+r.status));
     await carregarEquipe();
     abrirPainel("Integrante atualizado",
-      '<div style="font-size:13px;line-height:1.8"><b>'+esc(j.name||nome)+'</b> · '+esc(j.role||cargo)+'</div>'+
-      (corpo.senha ? '<div style="margin-top:12px;padding:10px 12px;background:#fff7ed;border:1px solid #fed7aa;'+
+      '<div style="font-size:13px;line-height:1.8"><b>'+esc(j.name||corpo.nome)+'</b> · '+esc(j.role||corpo.cargo)+'</div>'+
+      (senha ? '<div style="margin-top:12px;padding:10px 12px;background:#fff7ed;border:1px solid #fed7aa;'+
         'border-radius:8px;font-size:12px;color:#7c2d12">A senha foi trocada. Passe a nova por um canal seguro.</div>' : ''));
-  }catch(e){
-    abrirPainel("Não deu para editar", '<p style="font-size:13px">'+esc(String(e.message||e))+'</p>');
-  }
+  }catch(x){ erro.textContent=String(x.message||x); b.disabled=false; b.textContent="Salvar"; }
 }
-async function removerIntegrante(uid, nome){
+async function removerIntegrante(uid){
+  var nome=(EQUIPE.filter(function(x){ return x.id===uid; })[0]||{}).name||"integrante";
   if(!confirm('Remover "'+nome+'"?\n\nA conta deixa de existir e a pessoa perde o acesso. Não dá para desfazer.')) return;
   try{
     var r = await apiFetch(API+"/equipe/"+uid, {method:"DELETE"});
@@ -3814,8 +3910,7 @@ async function carregarEquipe(){
       var eu = (p.id===MEU_ID);
       var acoes = (CARGO==="admin")
         ? '<button class="eq-acao" onclick="editarIntegrante(\''+p.id+'\')">Editar</button>'+
-          (eu ? '' : '<button class="eq-acao perigo" onclick="removerIntegrante(\''+p.id+'\',\''+
-                     esc(p.name||"").replace(/'/g,"") + '\')">Remover</button>')
+          (eu ? '' : '<button class="eq-acao perigo" onclick="removerIntegrante(\''+p.id+'\')">Remover</button>')
         : '';
       return '<div class="linha"><div style="display:flex;align-items:center;gap:12px;padding:14px 16px;flex:1">'+
         '<div style="width:34px;height:34px;border-radius:50%;background:'+c[1]+';color:'+c[0]+
@@ -3856,8 +3951,7 @@ async function cadastrarIntegrante(){
 }
 /* ── Histórico e Configs ────────────────────────────────────────────────────
    O histórico é o log do servidor: entrada/saída, alteração de documento e o
-   que entrou no acervo. O "ator" é o que a pessoa digitou no login — enquanto
-   a autenticação for protótipo, ele não prova identidade. */
+   que entrou no acervo. */
 var USUARIO = null, CARGO = null, TOTAL_CURADORIA = 0;
 var EV_ROTULO = {
   login:              ["entrou",                "#166534", "#dcfce7"],
@@ -3907,11 +4001,11 @@ async function abrirHistorico(){ if(CARGO!=="admin") return;   // o servidor tam
       var m=EV_ROTULO[l.evento]||[l.evento,"#374151","#f3f4f6"];
       var det="";
       if(l.detalhe && l.detalhe.paginas && l.detalhe.paginas.length)
-        det="páginas "+l.detalhe.paginas.join(", ");
-      else if(l.detalhe && l.detalhe.paginas_pdf) det=l.detalhe.paginas_pdf+" páginas";
+        det=esc("páginas "+l.detalhe.paginas.join(", "));
+      else if(l.detalhe && l.detalhe.paginas_pdf) det=esc(l.detalhe.paginas_pdf+" páginas");
       else if(l.detalhe) det=esc(JSON.stringify(l.detalhe).slice(0,70));
       return '<tr><td style="white-space:nowrap">'+_quando(l.criado_em)+'</td>'+
-        '<td><span class="log-ev" style="color:'+m[1]+';background:'+m[2]+'">'+m[0]+'</span></td>'+
+        '<td><span class="log-ev" style="color:'+m[1]+';background:'+m[2]+'">'+esc(m[0])+'</span></td>'+
         '<td>'+esc(l.ator||"-")+'</td>'+
         '<td>'+esc(String(_nomeDoc(l.alvo)).slice(0,52))+'</td>'+
         '<td style="color:var(--cinza)">'+det+'</td></tr>';
@@ -3937,8 +4031,7 @@ async function abrirConfigs(){ if(_soAvaliacao()) return;
     linha("Limite de leituras", "5 por minuto, por documento")+
     linha("Coleções do Qdrant", "escolhidas na aba Vetorização")+
     '<div style="margin-top:14px;padding:10px 12px;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;font-size:12px;color:#7c2d12">'+
-    '<b>Autenticação é protótipo.</b> O login aceita qualquer usuário e senha e não protege nada. '+
-    'O campo "quem" do histórico registra o que foi digitado, não uma identidade verificada.</div>');
+    '<b>Sessão.</b> Ela vale até você clicar em Sair ou fechar o navegador. Em computador de outra pessoa, use o Sair.</div>');
 }
 /* ── metadados ── */
 
@@ -4033,7 +4126,7 @@ function cropFig(pg, b){
      a imagem da pagina por CSS, que serve mas fica em ~500px de largura e nao
      da' para ler rotulo de eixo. Ver scripts/gerar_figuras.py */
   if(b.fig_url){
-    return '<div class="leg-fig"><img src="'+b.fig_url+'" alt="figura extraida" '
+    return '<div class="leg-fig"><img src="'+esc(b.fig_url)+'" alt="figura extraida" '
          + 'style="max-width:100%;border:1px solid var(--borda);border-radius:6px;display:block"></div>';
   }
   const src = pg.img_url || pg.imgdata || ('data/'+IDX[docAtual].slug+'/'+pg.img);
@@ -4042,7 +4135,7 @@ function cropFig(pg, b){
   const Wd = Math.min(400, fw*pg.w*0.95);
   const FW = Wd/fw, FH = FW*pg.h/pg.w, Hd = fh*FH;
   return '<div class="leg-fig"><div class="crop" style="width:'+Math.round(Wd)+'px;height:'+Math.round(Hd)+'px">'
-       + '<img src="'+src+'" style="width:'+Math.round(FW)+'px;height:'+Math.round(FH)+'px;left:'+Math.round(-x0*FW)+'px;top:'+Math.round(-y0*FH)+'px"></div></div>';
+       + '<img src="'+esc(src)+'" style="width:'+Math.round(FW)+'px;height:'+Math.round(FH)+'px;left:'+Math.round(-x0*FW)+'px;top:'+Math.round(-y0*FH)+'px"></div></div>';
 }
 function tabelaOk(h){
   if(!h || h.indexOf('</table>') < 0) return false;
@@ -4087,26 +4180,31 @@ function renderLegivel(pg){
     }); });
   }
   var body="";
-  if(!itens.length){ body='<div class="md-vazio">Nada deste tipo no documento.</div>'; }
+  if(legFiltro==="tudo" && pg.blocos===null) body=_pgErro(pg);
+  else if(_legCarga) body='<div class="md-vazio" id="leg-carga" aria-live="polite">'+_legCarga+'</div>';
+  else if(!itens.length){ if(legFiltro==="tudo") body='<div class="md-vazio">Sem blocos extraídos nesta página.</div>';
+    else if(!_legFalta) body='<div class="md-vazio">Nada deste tipo no documento.</div>'; }
   else itens.forEach(function(it){
     var b=it.b, pgx=it.pg;
-    var inner='<span class="leg-tag">'+(TAGS[b.tipo]||b.tipo)+(it.showPg?' · pág '+pgx.n:'')+'</span>';
+    var inner='<span class="leg-tag">'+esc(TAGS[b.tipo]||b.tipo)+(it.showPg?' · pág '+pgx.n:'')+'</span>';
     if(b.tipo==="tabela"){
       if(b.tabela_titulo) inner+='<div class="leg-cap">'+esc(b.tabela_titulo)+'</div>';
-      if(tabelaOk(b.tabela_html)) inner+='<div class="leg-tabela">'+tabelaLegivel(b.tabela_html)+'</div>';
+      if(tabelaOk(b.tabela_html)) inner+='<div class="leg-tabela">'+limpo(tabelaLegivel(b.tabela_html))+'</div>';
       else if(b.tabela_json && b.tabela_json.length) inner+=buildTable(b.tabela_colunas,b.tabela_json);
       else inner+='<div class="leg-p">'+esc(b.md||"")+'</div>';
     } else if(b.tipo==="formula"){
-      inner+='<div class="leg-formula">'+latexLegivel(b.md||"")+'</div>';
+      inner+='<div class="leg-formula">'+limpo(latexLegivel(b.md||""))+'</div>';
     } else if(b.tipo==="grafico"||b.tipo==="foto"){
-      inner+=cropFig(pgx,b)+'<div class="desc">'+figLegivel(b.md||"")+'</div>';
+      inner+=cropFig(pgx,b)+'<div class="desc">'+limpo(figLegivel(b.md||""))+'</div>';
     } else {
       // com equação desenhada, a edição (2 cliques) abre o texto original, com o LaTeX
       var eq = RE_EQ_TEXTO.test(b.md||""); RE_EQ_TEXTO.lastIndex=0;
       inner+='<div class="leg-p"'+(eq?' data-md="'+esc(b.md).replace(/"/g,'&quot;')+'"':'')+'>'+textoLegivel(b.md||"")+'</div>';
     }
-    body+='<div class="leg-block'+(b._novo?' novo':'')+'" data-id="'+b.id+'">'+inner+'</div>';
+    body+='<div class="leg-block'+(b._novo?' novo':'')+'" data-id="'+esc(b.id)+'">'+inner+'</div>';
   });
+  if(_legFalta && legFiltro!=="tudo") body='<div class="md-vazio">'+_legFalta+' página(s) não carregaram e podem ter mais itens. '+
+    '<button class="up-btn sec" onclick="setLegFiltro(legFiltro)">Tentar de novo</button></div>'+body;
   el("res-legivel").innerHTML = bar + body;
   ativarEdicaoLegivel();
 }
@@ -4115,12 +4213,15 @@ function ativarEdicaoLegivel(){
     cont.title="clique 2× para editar";
     cont.addEventListener("dblclick",function(){
       if(cont.getAttribute("contenteditable")==="true") return;
+      cont._desenho=cont.innerHTML;
       if(cont.dataset.md!=null) cont.textContent=cont.dataset.md;   // edita o LaTeX, não o desenho
+      cont._antes=cont.innerText;
       cont.setAttribute("contenteditable","true"); cont.focus();
       var sel=window.getSelection(), r=document.createRange(); r.selectNodeContents(cont); sel.removeAllRanges(); sel.addRange(r);
     });
     cont.addEventListener("blur",function(){
       cont.removeAttribute("contenteditable");
+      if(cont.innerText===cont._antes){ cont.innerHTML=cont._desenho; return; }
       salvarEdicao(cont.parentNode.dataset.id, cont.innerText, "leg");
     });
     cont.addEventListener("keydown",function(e){ if(e.key==="Escape"||(e.key==="Enter"&&(e.ctrlKey||e.metaKey))){ e.preventDefault(); cont.blur(); } });
@@ -4132,14 +4233,14 @@ function renderMeta(d){
   const kws=(m.palavras_chave||"").split(",").map(s=>s.trim()).filter(Boolean);
   el("res-meta").innerHTML=`
     <div class="meta-grid">
-      <span class="k">Título</span><span class="v" style="font-weight:700">${m.titulo}</span>
-      <span class="k">Autores</span><span class="v">${m.autores}</span>
-      <span class="k">Ano</span><span class="v">${m.ano}</span>
-      <span class="k">Periódico</span><span class="v">${m.periodico}</span>
-      <span class="k">Tipo</span><span class="v">${m.tipo}</span>
-      <span class="k">DOI</span><span class="v"><code>${m.doi}</code></span>
-      <span class="k">Categoria</span><span class="v"><span class="cat">${m.categoria}</span></span>
-      <span class="k">Palavras-chave</span><span class="v"><span class="kw-wrap">${kws.map(k=>`<span class="kw">${k}</span>`).join("")}</span></span>
+      <span class="k">Título</span><span class="v" style="font-weight:700">${esc(m.titulo)}</span>
+      <span class="k">Autores</span><span class="v">${esc(m.autores)}</span>
+      <span class="k">Ano</span><span class="v">${esc(m.ano)}</span>
+      <span class="k">Periódico</span><span class="v">${esc(m.periodico)}</span>
+      <span class="k">Tipo</span><span class="v">${esc(m.tipo)}</span>
+      <span class="k">DOI</span><span class="v"><code>${esc(m.doi)}</code></span>
+      <span class="k">Categoria</span><span class="v"><span class="cat">${esc(m.categoria)}</span></span>
+      <span class="k">Palavras-chave</span><span class="v"><span class="kw-wrap">${kws.map(k=>`<span class="kw">${esc(k)}</span>`).join("")}</span></span>
     </div>
     <hr class="meta-sep">
     <div class="k" style="color:var(--cinza);font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;margin-bottom:6px">Resultado do parser (DocLayout-YOLO + Chandra OCR)</div>
@@ -4151,17 +4252,17 @@ function renderMeta(d){
       <div class="meta-stat"><b>${r.organicas}</b><span>Orgânicas</span></div>
       <div class="meta-stat"><b>${r.escaneadas}</b><span>Escaneadas</span></div>
     </div>
-    <div class="v" style="font-size:11.5px;color:var(--cinza)">Origem: API de Curadoria (Squad 1) · ${d.nao_aprov ? '<b style="color:#b42318">'+esc(d.curadoria)+'</b>, sem aprovação' : '<b style="color:var(--verde)">aprovado</b>'}. Cada bloco tem bounding box e markdown (${lay.paginas.reduce((s,p)=>s+(p.blocos?p.blocos.length:0),0)} blocos no total). Pronto para vetorização híbrida na collection <code style="font-family:'Roboto Mono'">sb100</code>.</div>`;
+    <div class="v" style="font-size:11.5px;color:var(--cinza)">Origem: API de Curadoria (Squad 1) · ${d.nao_aprov ? '<b style="color:#b42318">'+esc(d.curadoria)+'</b>, sem aprovação' : '<b style="color:var(--verde)">aprovado</b>'}. Cada bloco tem bounding box e markdown (${lay.total_blocos||0} blocos na extração). Pronto para vetorização híbrida na collection <code style="font-family:'Roboto Mono'">sb100</code>.</div>`;
 }
 /* ── adicionar (botão direito no Markdown) / excluir bloco ── */
 function adicionarBlocoMD(afterId){
   if(docAtual===null) return;
   var pg=_pgAtual||paginasDoAtual()[paginaAtual-1]; if(!pg) return;
-  if(!pg.blocos) pg.blocos=[];
+  if(!Array.isArray(pg.blocos)) return;          // página que não carregou: editar apagaria o texto dela
   var novo={ tipo:"texto", md:"Novo trecho: clique 2× para editar", id:"add-"+Date.now(), bbox:null, _novo:true };
   var idx=-1; if(afterId){ for(var i=0;i<pg.blocos.length;i++){ if(pg.blocos[i].id===afterId){ idx=i; break; } } }
   if(idx>=0) pg.blocos.splice(idx+1,0,novo); else pg.blocos.push(novo);
-  renderMD(pg); renderLegivel(pg); persistir(pg);
+  renderMD(pg); renderLegivel(pg); persistir(pg.n);
   setTimeout(function(){
     var alvo=el("res-md").querySelector('.md-block[data-id="'+novo.id+'"] .md-content');
     if(alvo){ alvo.scrollIntoView({block:"center"}); alvo.dispatchEvent(new MouseEvent("dblclick",{bubbles:true})); }
@@ -4170,11 +4271,10 @@ function adicionarBlocoMD(afterId){
 function excluirBloco(id){
   if(docAtual===null||!id) return;
   var pg=_pgAtual||paginasDoAtual()[paginaAtual-1];
-  var lay=DOCS[IDX[docAtual].slug], pgs=(lay&&lay.paginas)||[];
-  for(var i=0;i<pgs.length;i++){ var bs=pgs[i].blocos||[];
-    for(var j=0;j<bs.length;j++){ if(bs[j].id===id){ bs.splice(j,1); i=pgs.length; break; } } }
+  var x=acharBloco(id); if(!x) return;
+  x.pg.blocos.splice(x.j,1);
   var ov=document.querySelector('#pdf-wrap .bbox[data-id="'+id+'"]'); if(ov) ov.remove();
-  renderMD(pg); renderLegivel(pg); persistir(pg);
+  renderMD(pg); renderLegivel(pg); persistir(x.pg.n);
 }
 function initMdCtx(){
   if(window._mdCtxInit) return; window._mdCtxInit=true;
@@ -4195,7 +4295,39 @@ function initMdCtx(){
   });
 }
 let legFiltro="tudo", _pgAtual=null, zoomLevel=100;
-function setLegFiltro(f){ legFiltro=f; if(_pgAtual) renderLegivel(_pgAtual); }
+/* As páginas chegam uma a uma; o filtro vale para o documento todo, então antes de
+   mostrar lê as que faltam. Com tabela e figura, só as páginas que têm. */
+var _legVez=0, _legCarga="", _legFalta=0;
+async function setLegFiltro(f){
+  legFiltro=f; _legCarga=""; _legFalta=0; if(!_pgAtual) return;
+  var vez=++_legVez, d=IDX[docAtual];
+  if(f!=="tudo"){
+    var quais=function(pg){ return f==="texto" || (f==="tabela" ? pg.counts.tabelas : pg.counts.figuras)>0; };
+    if((DOCS[d.slug].paginas||[]).some(function(pg){ return pg.blocos===null && quais(pg); })){
+      _legCarga="Lendo o documento…"; renderLegivel(_pgAtual);
+      var falta=await carregarPaginas(d, quais, function(n, tot){
+        if(vez!==_legVez) return false;
+        _legCarga="Lendo o documento: "+n+" de "+tot+" páginas"; var x=el("leg-carga"); if(x) x.textContent=_legCarga;
+      });
+      if(vez!==_legVez) return;                  // trocou de filtro ou de documento
+      _legCarga=""; _legFalta=falta;
+    }
+  }
+  renderLegivel(_pgAtual);
+}
+/* para o que usa o documento inteiro (baixar, diagnóstico): true se leu tudo */
+async function lerDocumento(d, titulo){
+  if(!(DOCS[d.slug].paginas||[]).some(function(pg){ return pg.blocos===null; })) return true;
+  var fim=false;
+  abrirPainel(titulo, '<p style="font-size:13px" id="ler-doc">Lendo o documento…</p>');
+  var falta=await carregarPaginas(d, function(){ return true; }, function(n, tot){
+    var x=el("ler-doc"); if(!x || el("painel").style.display==="none"){ fim=true; return false; }      // fechou o painel: desiste
+    x.textContent="Lendo o documento: "+n+" de "+tot+" páginas";
+  });
+  if(fim) return false;
+  if(falta){ abrirPainel(titulo, '<p style="font-size:13px">'+falta+' página(s) não carregaram. Tente de novo.</p>'); return false; }
+  fecharPainel(); return true;
+}
 function toggleMenu(e){ if(e) e.stopPropagation(); el("res-menu-drop").classList.toggle("on"); }
 function fecharMenu(){ var m=el("res-menu-drop"); if(m) m.classList.remove("on"); }
 document.addEventListener("click", fecharMenu);
@@ -4224,9 +4356,10 @@ var _SUBINV={'₀':'0','₁':'1','₂':'2','₃':'3','₄':'4','₅':'5','₆':'
 function paraLLM(t){ return String(t||"")
   .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁽⁾ⁿⁱ]+/g,function(m){return '^{'+m.replace(/./g,function(c){return _SUPINV[c]||c;})+'}';})
   .replace(/[₀₁₂₃₄₅₆₇₈₉₊₋₍₎]+/g,function(m){return '_{'+m.replace(/./g,function(c){return _SUBINV[c]||c;})+'}';}); }
-function baixarMd(){
+async function baixarMd(){
   fecharMenu();
   const d=IDX[docAtual], lay=DOCS[d.slug];
+  if(!lay || !await lerDocumento(d,"Baixar Markdown")) return;
   let md="# "+(d.meta.titulo||d.arquivo)+"\n";
   (lay.paginas||[]).forEach(function(pp){ md+="\n\n## Página "+pp.n+"\n\n"; (pp.blocos||[]).forEach(function(b){ md+=paraLLM(b.md||"")+"\n\n"; }); });
   const a=document.createElement("a");
@@ -4234,9 +4367,11 @@ function baixarMd(){
   a.download=d.slug+".md"; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
 }
 function _drow(k,v){ return '<div class="diag-row"><span>'+k+'</span><b>'+v+'</b></div>'; }
-function abrirDiag(){
+async function abrirDiag(){
   fecharMenu();
-  const d=IDX[docAtual], lay=DOCS[d.slug], pgs=lay.paginas||[];
+  const d=IDX[docAtual], lay=DOCS[d.slug];
+  if(!lay || !await lerDocumento(d,"Diagnóstico")) return;
+  const pgs=lay.paginas||[];
   const rotas={}; pgs.forEach(function(pp){ var r=pp.rota||"?"; rotas[r]=(rotas[r]||0)+1; });
   const tp={texto:0,tabela:0,grafico:0,foto:0,formula:0};
   pgs.forEach(function(pp){ (pp.blocos||[]).forEach(function(b){ if(tp[b.tipo]!==undefined) tp[b.tipo]++; }); });
@@ -4805,21 +4940,57 @@ try{
     var _s = el("por-pagina"); if(_s) _s.value = String(POR_PAGINA); }
 }catch(_){}
 aplicarHero();
-/* ── login (protótipo de front; validação real = backend) ── */
 /* ── sessao ──
    O login era protótipo: aceitava qualquer coisa e não protegia nada. Agora vai
    ao Supabase Auth pelo backend. Não existe auto-registro: quem entra e' quem
    ja' foi cadastrado por alguem de dentro (aba Equipe). */
-var TOKEN = null;
-function apiFetch(url, opts){
-  opts = opts || {};
-  var h = Object.assign({}, opts.headers || {});
-  if(TOKEN) h["Authorization"] = "Bearer " + TOKEN;
-  opts.headers = h;
-  return fetch(url, opts).then(function(r){
-    if(r.status===401 && TOKEN){ sair(true); }   // sessao expirou
-    return r;
-  });
+var TOKEN=null, TOKEN_ATE=0, _renovando=null, EXPIROU=null;     // EXPIROU: de quem era a sessão que venceu nesta página
+/* O token vale 1 hora e fica só aqui, na memória. Quem renova é um cookie que o
+   JavaScript não lê (api/auth.py): é ele que mantém a pessoa dentro depois do F5. */
+function _abrirSessao(j){
+  TOKEN=j.token; TOKEN_ATE=Date.now()+(j.expira_em||3600)*1000;
+  USUARIO=j.usuario.nome; CARGO=j.usuario.cargo||"leitor"; MEU_ID=j.usuario.id; MEU_EMAIL=j.usuario.email;
+  try{ localStorage.setItem("sb100_sessao","1"); }catch(_){}
+}
+function _esquecerSessao(){ try{ localStorage.removeItem("sb100_sessao"); }catch(_){} }
+/* true: renovou. false: não há mais sessão. Erro de rede levanta. Um pedido por vez. */
+function renovarSessao(){
+  if(!_renovando) _renovando=(async function(){
+    var r=await fetch(API+"/auth/renovar",{method:"POST"});
+    if(r.status===401) return false;
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    var j=await r.json();
+    if(TOKEN && MEU_ID && j.usuario.id!==MEU_ID) return false;    // outra conta entrou neste navegador
+    _abrirSessao(j); return true;
+  })().finally(function(){ _renovando=null; });
+  return _renovando;
+}
+async function tokenEmDia(){
+  if(TOKEN && Date.now()>TOKEN_ATE-120000) try{ await renovarSessao(); }catch(_){}     // sem rede: o pedido seguinte mostra o erro
+}
+async function apiFetch(url, opts){
+  opts=opts||{};
+  await tokenEmDia();
+  var manda=function(){
+    var h=Object.assign({}, opts.headers||{}); if(TOKEN) h["Authorization"]="Bearer "+TOKEN;
+    return fetch(url, Object.assign({}, opts, {headers:h}));
+  };
+  var usado=TOKEN, r=await manda();
+  if(r.status!==401 || !usado) return r;
+  try{ if(TOKEN===usado && !await renovarSessao()){ if(TOKEN) sair(true); return r; } }
+  catch(_){ return r; }
+  return TOKEN ? manda() : r;
+}
+function _entrou(){ el("view-login").style.display="none"; pintarUsuario(); iniciar(); }
+/* F5: se havia sessão neste navegador, volta sem pedir a senha */
+async function voltarSessao(){
+  try{ if(localStorage.getItem("sb100_sessao")!=="1") return; }catch(_){ return; }
+  el("login-form").style.display="none"; el("login-volta").style.display="block";
+  try{
+    if(await renovarSessao()){ _entrou(); }
+    else _esquecerSessao();
+  }catch(e){ el("login-erro").textContent="Não deu para voltar à sua sessão ("+(e.message||e)+"). Entre de novo ou recarregue a página."; }
+  el("login-form").style.display=""; el("login-volta").style.display="none";
 }
 async function entrar(e){
   if(e) e.preventDefault();
@@ -4833,21 +5004,30 @@ async function entrar(e){
       body:JSON.stringify({email:email, senha:senha})});
     var j=await r.json();
     if(!r.ok) throw new Error(j.detail||("HTTP "+r.status));
-    TOKEN=j.token; USUARIO=j.usuario.nome; CARGO=j.usuario.cargo||"leitor"; MEU_ID=j.usuario.id;
-    try{ sessionStorage.setItem("sb100_tok", TOKEN); }catch(_){}
-    MEU_EMAIL=j.usuario.email;
-    el("view-login").style.display="none";
-    pintarUsuario();
-    iniciar();
+    var antes=EXPIROU; EXPIROU=null;
+    _abrirSessao(j); el("login-pass").value="";
+    if(antes===null){ _entrou(); return; }
+    // a página ainda é da sessão que venceu. Mesma pessoa: segue de onde estava e
+    // salva o que faltou. Outra pessoa: recomeça do zero, com a sessão nova
+    if(antes!==MEU_ID){ _PEND={}; location.reload(); return; }
+    el("view-login").style.display="none"; pintarUsuario(); aplicarCargo(); reenviarPendentes();
+    if(el("view-api").style.display==="block") irApis();
+    else if(el("view-bd").style.display==="block") irBanco();
+    else if(!IDX.length) iniciar();
   }catch(err){
     erro.textContent = String(err.message||err);
   }finally{ if(btn){ btn.disabled=false; btn.textContent="Entrar"; } }
 }
 async function sair(expirou){
-  if(!expirou) try{ await apiFetch(API+"/log",{method:"POST",headers:{"Content-Type":"application/json"},
+  if(!expirou){
+    if(Object.keys(_PEND).length && !confirm("Há uma alteração que ainda não foi salva. Sair mesmo assim?")) return;
+    _PEND={};
+    try{ await apiFetch(API+"/log",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({evento:"logout",ator:USUARIO})}); }catch(_){}
+    try{ await fetch(API+"/auth/sair",{method:"POST",headers:{"Authorization":"Bearer "+TOKEN}}); }catch(_){}
+  }else EXPIROU=MEU_ID;
+  _esquecerSessao();
   TOKEN=null; USUARIO=null; CARGO=null; MEU_EMAIL=null; fecharMenuConta();
-  try{ sessionStorage.removeItem("sb100_tok"); }catch(_){}
   // a tela de login só cobre a página: sem recarregar, os dados de quem saiu continuam por baixo dela
   if(!expirou){ location.reload(); return; }
   docEsquecer(); fecharPainel(); el("painel-corpo").innerHTML="";   // o Histórico abre nesse painel
@@ -5031,6 +5211,7 @@ async function iniciar(){
 }
 
 irHome();
+voltarSessao();
 </script>
 
 <div id="painel" class="painel-overlay" style="display:none" onclick="if(event.target===this)fecharPainel()">

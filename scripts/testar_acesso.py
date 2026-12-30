@@ -82,7 +82,7 @@ def main() -> None:
     antes = requests.get(f"{base}/api/document/{alvo['id']}/edicao", headers=h, timeout=60).json()
     ja_editado = antes.get("editado")
 
-    corpo = {"layout": [{"n": 999999, "blocos": [], "teste": True}]}
+    corpo = {"layout": [{"n": 999999, "blocos": [], "esvaziada": True, "teste": True}]}
     w = requests.put(f"{base}/api/document/{alvo['id']}/edicao", headers=h, json=corpo, timeout=120)
     pode_escrever = cargo in ("admin", "curador")
     if pode_escrever:

@@ -42,6 +42,7 @@ ABERTAS = {
     ("GET", "/"), ("GET", "/img/{nome}"),                       # a tela de login e os logos
     ("GET", "/api/health"), ("GET", "/api/health/vivo"),        # monitoramento
     ("POST", "/api/auth/login"), ("GET", "/api/auth/eu"),       # entrar, e saber se já entrou
+    ("POST", "/api/auth/sair"),                                 # só apaga o cookie de quem pede
 }
 # o próprio link traz a assinatura, e quem confere é o Storage
 ASSINADAS = {("GET", "/storage/v1/object/sign/{resto:path}"), ("PUT", "/storage/v1/object/upload/sign/{resto:path}")}

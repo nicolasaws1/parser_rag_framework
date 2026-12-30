@@ -18,7 +18,7 @@ from typing import Any
 from uuid import UUID
 
 from dotenv import load_dotenv
-from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from supabase import create_client
@@ -286,6 +286,14 @@ def obter_documento(pdf_id: str, pedido: Request):
     ]
 
     ed = _edicao_de(pdf_id)
+    # página editada conta o que ficou na edição, que pode ter ganhado ou perdido blocos
+    editadas = {p["n"]: p["blocos"] for p in ((ed or {}).get("layout") or [])
+                if isinstance(p, dict) and "n" in p and p.get("blocos") is not None}
+    for p in paginas:
+        if p["n"] in editadas:
+            tipos = [b.get("tipo") for b in editadas[p["n"]] if isinstance(b, dict)]
+            p["counts"] = {"tabelas": tipos.count("tabela"), "formulas": tipos.count("formula"),
+                           "figuras": tipos.count("grafico") + tipos.count("foto")}
 
     return {
         **pdf,
@@ -355,10 +363,10 @@ class Edicao(BaseModel):
 
 
 # Por (cliente, documento): 5 edições/min e 5 leituras/min. Segura engano (script
-# em laço) e abuso, já que o login do front ainda não autentica de verdade.
+# em laço) e abuso. "sessao" (renovar e sair) é por endereço, não por documento.
 # Em memória: com mais de um worker do uvicorn o limite vale por worker — quando
 # for para produção com vários, trocar por Redis ou pelo rate limit do proxy.
-LIMITES = {"edicao": 5, "leitura": 5}
+LIMITES = {"edicao": 5, "leitura": 5, "sessao": 60}
 _JANELA = 60.0
 _marcas: dict[tuple, list[float]] = {}
 
@@ -448,7 +456,12 @@ def salvar_edicao(pdf_id: str, edicao: Edicao, pedido: Request):
                 raise HTTPException(400, "cada página precisa do campo 'n'")
             if p.get("blocos"):
                 p = {**p, "blocos": extracao.blocos_da_edicao(sb, pdf_id, p["blocos"])}
-            paginas[p["n"]] = p
+            elif not p.pop("esvaziada", False):
+                # página que não chegou a carregar na tela vinha como vazia e apagava o
+                # texto. Vazia de propósito, com todos os blocos excluídos, vem marcada
+                raise HTTPException(400, f"a página {p['n']} veio sem blocos e não foi gravada; "
+                                         f"recarregue o site e edite de novo")
+            paginas[p["n"]] = {k: v for k, v in p.items() if k != "esvaziada"}
         linha["layout"] = [paginas[n] for n in sorted(paginas)]
     if edicao.markdown is not None:
         linha["markdown"] = edicao.markdown
@@ -1709,16 +1722,44 @@ class NovoIntegrante(BaseModel):
     cargo: str = "curador"
 
 
+def _abrir_sessao(r: dict, pedido: Request, resp: Response) -> dict:
+    """Completa o usuário com o perfil e guarda no cookie o que renova a sessão: a
+    página não recebe esse token."""
+    auth.guardar_cookie(resp, pedido, r.pop("renovacao"))
+    u = r["usuario"]
+    perfil = sb.table("profiles").select("*").eq("id", u["id"]).execute().data
+    u["nome"] = (perfil[0].get("name") if perfil else None) or (u["email"] or "").split("@")[0]
+    u["cargo"] = (perfil[0].get("role") if perfil else None) or "leitor"
+    return r
+
+
 @app.post("/api/auth/login", tags=["equipe"])
-def auth_login(cred: Credencial, pedido: Request):
+def auth_login(cred: Credencial, pedido: Request, resp: Response):
     limitar(pedido, "edicao", "login")        # trava tentativa em laco
-    r = auth.entrar(cred.email, cred.senha)
-    perfil = sb.table("profiles").select("*").eq("id", r["usuario"]["id"]).execute().data
-    r["usuario"]["nome"] = (perfil[0].get("name") if perfil else None) or cred.email.split("@")[0]
-    r["usuario"]["cargo"] = (perfil[0].get("role") if perfil else None) or "leitor"
+    r = _abrir_sessao(auth.entrar(cred.email, cred.senha), pedido, resp)
     registrar("login", r["usuario"]["nome"], None, {"email": cred.email},
               pedido.client.host if pedido.client else None)
     return r
+
+
+@app.post("/api/auth/renovar", tags=["equipe"])
+def auth_renovar(pedido: Request, resp: Response):
+    """Mais uma hora de sessão, pelo cookie do login. É o que mantém a pessoa
+    dentro depois de um F5 e quando o token vence."""
+    limitar(pedido, "sessao", "renovar")
+    return _abrir_sessao(auth.renovar(pedido), pedido, resp)
+
+
+@app.post("/api/auth/sair", tags=["equipe"])
+def auth_sair(pedido: Request, resp: Response):
+    """Encerra a sessão aqui e no Supabase. Sai mesmo que o Supabase não responda."""
+    limitar(pedido, "sessao", "sair")
+    auth.apagar_cookie(resp)
+    try:
+        auth.encerrar(pedido)
+    except HTTPException:
+        pass
+    return {"saiu": True}
 
 
 @app.get("/api/auth/eu", tags=["equipe"])

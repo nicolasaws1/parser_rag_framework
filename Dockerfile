@@ -32,9 +32,11 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
 
 # Por variável e não por `--forwarded-allow-ips *`: o Click expande o `*` como
 # glob no Windows, o que torna o comando impossível de testar fora do contêiner.
-# Confiar em qualquer origem só é seguro porque a API não publica porta — quem
-# alcança ela é o caddy, pela rede interna do compose.
-ENV FORWARDED_ALLOW_IPS="*"
+# Só as faixas internas: é de onde falam o caddy e o cloudflared. O endereço de quem
+# pede sai do X-Forwarded-For, lido do fim para o começo até o primeiro que não é
+# daqui. Com "*" valia o PRIMEIRO da lista, que quem pede escreve à vontade, e dava
+# para fugir do limite de tentativas de login trocando esse valor a cada pedido.
+ENV FORWARDED_ALLOW_IPS="127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
 
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]

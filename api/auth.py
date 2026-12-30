@@ -14,7 +14,8 @@ Auth. O Auth guarda a credencial; o profile, quem é a pessoa aqui dentro.
 import os
 from hmac import compare_digest
 
-from fastapi import HTTPException, Request
+import httpx
+from fastapi import HTTPException, Request, Response
 from supabase import create_client
 
 # cliente com a chave pública: é ele que valida token e faz login.
@@ -131,14 +132,62 @@ def exigir_rag_ou_usuario(pedido: Request, sb) -> None:
     exigir_usuario(pedido, sb)
 
 
-def entrar(email: str, senha: str) -> dict:
-    """Login. Devolve o token de acesso e o usuário."""
+# ── sessão ──
+# O token de acesso vale 1 hora e fica só na memória da página. O que renova a
+# sessão vai num cookie HttpOnly, que o JavaScript não lê: assim o F5 não derruba o
+# login, e um script injetado na página não leva a sessão embora. Sem prazo no
+# cookie: ele acaba quando o navegador fecha, ou no "Sair".
+COOKIE = "sb100_sessao"
+
+
+def _gotrue(caminho: str, corpo: dict | None = None, token: str = "", **params) -> httpx.Response:
+    """Direto, e não pelo cliente `_pub`: ele é um só para todos os pedidos, guarda a
+    última sessão aberta e a renova sozinho, o que gastaria o token do cookie."""
+    chave = os.environ["SUPABASE_ANON_KEY"]
     try:
-        r = _pub.auth.sign_in_with_password({"email": email, "password": senha})
-    except Exception:
+        r = httpx.post(f"{os.environ['SUPABASE_URL'].rstrip('/')}/auth/v1/{caminho}", params=params, json=corpo or {},
+                       headers={"apikey": chave, "Authorization": f"Bearer {token or chave}"}, timeout=15)
+    except httpx.HTTPError:
+        raise HTTPException(503, "o serviço de login não respondeu; tente de novo")
+    if r.status_code == 429 or r.status_code >= 500:
+        raise HTTPException(503, "o serviço de login está ocupado; tente de novo em instantes")
+    return r
+
+
+def _sessao(r: httpx.Response) -> dict:
+    j = r.json()
+    return {"token": j["access_token"], "expira_em": j["expires_in"], "renovacao": j["refresh_token"],
+            "usuario": {"id": j["user"]["id"], "email": j["user"]["email"]}}
+
+
+def entrar(email: str, senha: str) -> dict:
+    """Login: o token de acesso, o de renovação e o usuário."""
+    r = _gotrue("token", {"email": email, "password": senha}, grant_type="password")
+    if r.status_code != 200:
         raise HTTPException(401, "e-mail ou senha incorretos")
-    if not getattr(r, "session", None):
-        raise HTTPException(401, "e-mail ou senha incorretos")
-    return {"token": r.session.access_token,
-            "expira_em": r.session.expires_in,
-            "usuario": {"id": r.user.id, "email": r.user.email}}
+    return _sessao(r)
+
+
+def renovar(pedido: Request) -> dict:
+    """Outra hora de sessão, a partir do cookie."""
+    guardado = pedido.cookies.get(COOKIE)
+    r = _gotrue("token", {"refresh_token": guardado}, grant_type="refresh_token") if guardado else None
+    if r is None or r.status_code != 200:
+        raise HTTPException(401, "faça login para continuar")
+    return _sessao(r)
+
+
+def encerrar(pedido: Request) -> None:
+    """Invalida esta sessão no Supabase. As que a pessoa tem em outros lugares seguem."""
+    tok = token_do(pedido)
+    if tok:
+        _gotrue("logout", token=tok, scope="local")
+
+
+def guardar_cookie(resp: Response, pedido: Request, renovacao: str) -> None:
+    resp.set_cookie(COOKIE, renovacao, path="/api/auth", httponly=True, samesite="strict",
+                    secure=pedido.url.scheme == "https")
+
+
+def apagar_cookie(resp: Response) -> None:
+    resp.delete_cookie(COOKIE, path="/api/auth", httponly=True, samesite="strict")
