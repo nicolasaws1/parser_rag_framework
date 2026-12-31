@@ -1,8 +1,8 @@
 """
 API de leitura do Squad 2 — serve o front e expõe os artefatos de extração.
 
-Roda no servidor SEM GPU. Lê do Supabase (que o lado GPU populou via
-scripts/ingest_supabase.py). Não faz extração nem vetorização.
+Roda no servidor SEM GPU. As tabelas ficam no MySQL; as contas e os arquivos, no
+Supabase (ver api/banco.py). Não faz extração nem vetorização.
 
 Rodar:
     pip install -r requirements.txt
@@ -21,7 +21,6 @@ from dotenv import load_dotenv
 from fastapi import Body, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from supabase import create_client
 
 load_dotenv()
 
@@ -36,7 +35,9 @@ if _FALTANDO:
         "\n  Faltam variáveis de ambiente: " + ", ".join(_FALTANDO) +
         "\n  Copie .env.example para .env e preencha (ver docs/deploy.md).\n")
 
-sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+from api import banco  # noqa: E402  (precisa do load_dotenv acima)
+
+sb = banco.cliente()
 
 # no topo, não dentro de cada função: as guardas de acesso agora estão em quase
 # todo endpoint, e um import local esquecido vira 500 em vez de 401 — falha
@@ -118,10 +119,10 @@ def _signed_lote(paths: list[str]) -> dict[str, str | None]:
 def _contagens(ids: list[str]) -> dict[str, dict]:
     """Contadores por documento (tabelas/figuras/fórmulas) para a Home.
 
-    Usa a view `document_block_counts`, que agrega no Postgres — uma ida e volta
+    Usa a view `document_block_counts`, que agrega no banco: uma ida e volta
     para todos os documentos. Sem ela, cai no caminho antigo: baixar todos os
     blocos e contar em Python, que levava ~4,9 s com 12 documentos e piora
-    linearmente. Ver supabase/003_contagem_blocos.sql.
+    linearmente. Ver mysql/001_esquema.sql.
     """
     vazio = {"tabelas": 0, "figuras": 0, "formulas": 0}
     try:
@@ -324,7 +325,7 @@ def obter_pagina(pdf_id: str, n: int, pedido: Request):
         m = re.search(r"-b(\d+)$", ((b.get("layout") or {}).get("id") or ""))
         return int(m.group(1)) if m else 10**6
 
-    blocos.sort(key=_indice)      # o Postgres não garante ordem; o id carrega a posição
+    blocos.sort(key=_indice)      # o banco não garante ordem; o id carrega a posição
     saida = [b.get("layout") or {"tipo": b["block_type"], "md": b["markdown_text"],
                                  "bbox": b["bbox"]} for b in blocos]
 
@@ -353,7 +354,7 @@ def obter_pagina(pdf_id: str, n: int, pedido: Request):
 # A extração original é imutável (pdfs.markdown, page_blocks). Cada documento tem
 # NO MÁXIMO UMA linha em document_edits, sobrescrita a cada alteração — sem
 # histórico e sem cópias novas, conforme decidido. `edited_at` diz quando foi a
-# última. Ver supabase/002_edicoes.sql.
+# última. Ver mysql/001_esquema.sql.
 
 class Edicao(BaseModel):
     """`layout` traz SÓ as páginas alteradas — o servidor funde no que já existe."""
@@ -468,8 +469,7 @@ def salvar_edicao(pdf_id: str, edicao: Edicao, pedido: Request):
     try:
         sb.table("document_edits").upsert(linha, on_conflict="pdf_id").execute()
     except Exception as e:
-        raise HTTPException(503, f"tabela document_edits indisponível; aplique "
-                                 f"supabase/002_edicoes.sql. Detalhe: {e}")
+        raise HTTPException(503, f"tabela document_edits indisponível: {e}")
     _fig.esquecer()
     registrar("documento_editado", autor, pdf_id,
               {"paginas": [p.get("n") for p in (edicao.layout or [])],
@@ -531,7 +531,7 @@ def descartar_edicao(pdf_id: str, pedido: Request):
 
 # ── auditoria ────────────────────────────────────────────────────────────────
 # Registra entrada/saída, alteração de documento e o que entrou no acervo.
-# Append-only: o app só insere e lê (ver supabase/004_auditoria.sql).
+# Append-only: o app só insere e lê (ver mysql/001_esquema.sql).
 
 class EventoLog(BaseModel):
     evento: str
@@ -584,14 +584,13 @@ def historico(pedido: Request, limite: int = 200, evento: str | None = None,
             q = q.eq("alvo", alvo)
         return q.execute().data
     except Exception as e:
-        raise HTTPException(503, f"tabela audit_log indisponível; aplique "
-                                 f"supabase/004_auditoria.sql. Detalhe: {e}")
+        raise HTTPException(503, f"tabela audit_log indisponível: {e}")
 
 
 # ── fila de extração ─────────────────────────────────────────────────────────
 # A extração roda no lado com GPU (hoje o notebook no Colab). ESTE servidor não
 # extrai nada — ele registra o pedido, e o lado GPU consulta a fila. Ver
-# supabase/005_fila_extracao.sql.
+# mysql/001_esquema.sql.
 
 class PedidoExtracao(BaseModel):
     solicitado_por: str | None = None
@@ -612,8 +611,7 @@ def pedir_extracao(pdf_id: str, pedido_ext: PedidoExtracao, pedido: Request):
         sb.table("pdfs").update({"extraction_requested_at": agora,
                                  "extraction_requested_by": quem["email"]})             .eq("id", pdf_id).execute()
     except Exception as e:
-        raise HTTPException(503, f"colunas da fila ausentes; aplique "
-                                 f"supabase/005_fila_extracao.sql. Detalhe: {e}")
+        raise HTTPException(503, f"a fila de extração não respondeu: {e}")
     registrar("extracao_solicitada", quem["email"], pdf_id,
               {"arquivo": linha[0]["pdf_file"]},
               pedido.client.host if pedido.client else None)
@@ -631,8 +629,7 @@ def fila_extracao(pedido: Request):
                 .eq("extracted", False).not_.is_("extraction_requested_at", "null")
                 .order("extraction_requested_at").execute().data)
     except Exception as e:
-        raise HTTPException(503, f"colunas da fila ausentes; aplique "
-                                 f"supabase/005_fila_extracao.sql. Detalhe: {e}")
+        raise HTTPException(503, f"a fila de extração não respondeu: {e}")
 
 
 # ── estado do worker de extração ─────────────────────────────────────────────
@@ -1506,8 +1503,7 @@ def figuras_dataset_zip(tid: str, pedido: Request):
 # O cargo "avaliador" só entra nas rotas daqui marcadas com avaliador=True.
 from api import avaliacao_figuras as _avf  # noqa: E402
 
-_SEM_TABELA_AVF = ("a tabela de avaliações ainda não existe no banco: rodar "
-                   "supabase/008_avaliacao_figuras.sql no SQL Editor do Supabase")
+_SEM_TABELA_AVF = "a tabela de avaliações não respondeu; tente de novo em instantes"
 
 
 def _avf_todas() -> list[dict]:
@@ -1722,6 +1718,17 @@ class NovoIntegrante(BaseModel):
     cargo: str = "curador"
 
 
+def _exigir_banco() -> None:
+    """Antes de abrir ou renovar a sessão. O token que renova vale uma vez só: se o
+    banco falhasse depois de ele ser gasto, o cookie novo se perderia no erro e a
+    pessoa cairia do login."""
+    try:
+        sb.table("profiles").select("id").limit(1).execute()
+    except Exception as e:
+        print(f"[aviso] banco fora na hora do login: {e}")
+        raise HTTPException(503, "banco de dados indisponível; tente de novo em instantes")
+
+
 def _abrir_sessao(r: dict, pedido: Request, resp: Response) -> dict:
     """Completa o usuário com o perfil e guarda no cookie o que renova a sessão: a
     página não recebe esse token."""
@@ -1736,6 +1743,7 @@ def _abrir_sessao(r: dict, pedido: Request, resp: Response) -> dict:
 @app.post("/api/auth/login", tags=["equipe"])
 def auth_login(cred: Credencial, pedido: Request, resp: Response):
     limitar(pedido, "edicao", "login")        # trava tentativa em laco
+    _exigir_banco()
     r = _abrir_sessao(auth.entrar(cred.email, cred.senha), pedido, resp)
     registrar("login", r["usuario"]["nome"], None, {"email": cred.email},
               pedido.client.host if pedido.client else None)
@@ -1747,6 +1755,8 @@ def auth_renovar(pedido: Request, resp: Response):
     """Mais uma hora de sessão, pelo cookie do login. É o que mantém a pessoa
     dentro depois de um F5 e quando o token vence."""
     limitar(pedido, "sessao", "renovar")
+    if pedido.cookies.get(auth.COOKIE):       # sem cookie não há o que gastar: segue para o 401
+        _exigir_banco()
     return _abrir_sessao(auth.renovar(pedido), pedido, resp)
 
 
@@ -1791,9 +1801,20 @@ def equipe_criar(novo: NovoIntegrante, pedido: Request):
     except Exception as e:
         raise HTTPException(400, f"não deu para criar: {str(e)[:160]}")
     uid = criado.user.id
-    sb.table("profiles").upsert({"id": uid,
-                                 "name": novo.nome or novo.email.split("@")[0],
-                                 "role": novo.cargo}).execute()
+    try:
+        sb.table("profiles").upsert({"id": uid,
+                                     "name": novo.nome or novo.email.split("@")[0],
+                                     "role": novo.cargo}).execute()
+    except Exception as e:
+        # a conta e o cargo ficam em bancos diferentes: uma conta sem cargo entraria
+        # como leitor, seja qual for o cargo pedido. Desfaz a conta
+        print(f"[aviso] cargo de {uid} não gravado: {e}")
+        try:
+            sb.auth.admin.delete_user(uid)
+        except Exception as e2:
+            raise HTTPException(503, "o banco não gravou o cargo e a conta ficou no serviço de "
+                                     f"contas; apague-a antes de tentar de novo: {str(e2)[:120]}")
+        raise HTTPException(503, "o banco não gravou o cargo; o cadastro foi desfeito, tente de novo")
     registrar("integrante_cadastrado", quem["nome"], uid,
               {"email": novo.email, "cargo": novo.cargo},
               pedido.client.host if pedido.client else None)
@@ -1973,19 +1994,26 @@ def health_vivo():
 
 @app.get("/api/health", tags=["infra"])
 def health():
-    """Sonda completa: a API responde E o Supabase está acessível."""
+    """Sonda completa: a API responde E o banco e o Supabase estão acessíveis."""
     try:
         sb.table("pdfs").select("id").limit(1).execute()
-        # visível de fora de propósito: enquanto WORKER_TOKEN não estiver
-        # definido, /api/fila e o heartbeat aceitam qualquer um
-        return {"status": "ok", "supabase": "ok",
-                # "local" depois da mudança para o servidor (docs/supabase-local.md)
-                "supabase_onde": armazenamento.onde(),
-                "worker_protegido": bool(auth.WORKER_TOKEN),
-                # fora não derruba o site: só a vetorização com pai e filho para
-                "redis": redis_rag.vivo()}
     except Exception as e:
-        raise HTTPException(status_code=503, detail=f"Supabase indisponível: {e}")
+        raise HTTPException(status_code=503, detail=f"banco indisponível: {e}")
+    onde = banco.em_uso()
+    if onde == "mysql":
+        # as contas e os arquivos continuam no Supabase: sem ele ninguém entra
+        try:
+            auth.supabase_vivo()
+        except Exception as e:
+            raise HTTPException(status_code=503, detail=f"Supabase indisponível: {e}")
+    return {"status": "ok", "banco": onde, "supabase": "ok",
+            # "local" depois da mudança para o servidor (docs/supabase-local.md)
+            "supabase_onde": armazenamento.onde(),
+            # visível de fora de propósito: enquanto WORKER_TOKEN não estiver
+            # definido, /api/fila e o heartbeat aceitam qualquer um
+            "worker_protegido": bool(auth.WORKER_TOKEN),
+            # fora não derruba o site: só a vetorização com pai e filho para
+            "redis": redis_rag.vivo()}
 
 
 @app.get("/api/documentacao/{aba}", tags=["infra"])

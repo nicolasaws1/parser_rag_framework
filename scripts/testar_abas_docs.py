@@ -6,7 +6,7 @@ O texto das abas mora em api/documentacao/ (apis.json e banco.json), fora do git
 lê os dois e compara com o código, sem abrir conexão com nada:
   - toda rota da API está na aba, e toda rota da aba existe na API;
   - o acesso escrito na aba é o que a rota exige;
-  - toda tabela e coluna das migrações está na aba, com o mesmo tipo, e vice-versa;
+  - toda tabela e coluna do esquema está na aba, com o mesmo tipo, e vice-versa;
   - todo evento gravado em audit_log está explicado.
 Quem criar uma rota ou uma coluna e esquecer a aba vê o erro aqui.
 """
@@ -89,43 +89,18 @@ print("        sem exigência direta no código (conferir à mão):",
 
 # ── banco ────────────────────────────────────────────────────────────────────
 print("Aba Banco de dados")
-sql = "\n".join(p.read_text(encoding="utf-8") for p in sorted((RAIZ / "supabase").glob("0*.sql")))
-sql = re.sub(r"--[^\n]*", "", sql)
-TIPOS = {"timestamp with time zone": "timestamptz", "timestamp without time zone": "timestamp",
-         "int": "integer", "int4": "integer", "int8": "bigint", "bool": "boolean", "bigserial": "bigint",
-         "character varying": "text", "varchar": "text"}
-RE_TIPO = (r"(timestamp with(?:out)? time zone|character varying|timestamptz|timestamp|uuid|text|"
-           r"integer|smallint|bigint|bigserial|int4|int8|int|boolean|bool|jsonb)\b")
-
-
-def corpo(texto, i):
-    """O que está entre o parêntese aberto em i e o que o fecha."""
-    n = 0
-    for j in range(i, len(texto)):
-        n += {"(": 1, ")": -1}.get(texto[j], 0)
-        if n == 0:
-            return texto[i + 1:j]
-    raise ValueError("parêntese sem fim")
-
-
+sql = re.sub(r"--[^\n]*", "", (RAIZ / "mysql" / "001_esquema.sql").read_text(encoding="utf-8"))
 esquema = {}
-for m in re.finditer(r"create table (?:if not exists )?(?:public\.)?(\w+)\s*\(", sql, re.I):
-    cols = esquema.setdefault(m.group(1).lower(), {})
-    for linha in re.split(r",\s*\n", corpo(sql, m.end() - 1)):
-        c = re.match(r'\s*"?(\w+)"?\s+' + RE_TIPO, linha, re.I)
-        if c and c.group(1).lower() not in ("constraint", "unique", "primary", "check", "foreign"):
-            t = c.group(2).lower()
-            cols[c.group(1).lower()] = TIPOS.get(t, t)
-for m in re.finditer(r"alter table (?:if exists )?(?:only )?(?:public\.)?(\w+)([^;]*);", sql, re.I):
-    for c in re.finditer(r"add column (?:if not exists )?(\w+)\s+" + RE_TIPO, m.group(2), re.I):
-        t = c.group(2).lower()
-        esquema.setdefault(m.group(1).lower(), {}).setdefault(c.group(1).lower(), TIPOS.get(t, t))
-views = {v.lower() for v in re.findall(r"create (?:or replace )?view (?:public\.)?(\w+)", sql, re.I)}
+for nome, dentro in re.findall(r"CREATE TABLE IF NOT EXISTS (\w+) \((.*?)\n\) COMMENT", sql, re.S):
+    # seq é oculta: não aparece no select *, e a aba a explica no glossário
+    esquema[nome] = {c: t.lower() for c, t in re.findall(r"^  ([a-z]\w*)\s+([A-Z]+(?:\(\d+\))?)", dentro, re.M)
+                     if c != "seq"}
+views = set(re.findall(r"VIEW (\w+) AS", sql))
 
 doc = {t["nome"]: t for t in BD["tabelas"]}
-ok({n for n, t in doc.items() if t["tipo"] == "tabela"} == set(esquema), "as tabelas são as das migrações",
+ok({n for n, t in doc.items() if t["tipo"] == "tabela"} == set(esquema), "as tabelas são as do esquema",
    (sorted(doc), sorted(esquema)))
-ok({n for n, t in doc.items() if t["tipo"] == "view"} == views, "as views são as das migrações", views)
+ok({n for n, t in doc.items() if t["tipo"] == "view"} == views, "as views são as do esquema", views)
 for nome, cols in sorted(esquema.items()):
     na_aba = {c[0]: c[1] for c in doc.get(nome, {"colunas": []})["colunas"]}
     ok(na_aba == cols, f"{nome}: {len(cols)} colunas com o tipo certo",

@@ -12,7 +12,7 @@ Regras:
 - a figura vem de `figuras.listar`, a mesma lista da aba Figuras (com a edição
   manual da tela Analisar por cima da extração).
 
-Tabela: `figure_reviews` (supabase/008_avaliacao_figuras.sql).
+Tabela: `figure_reviews` (mysql/001_esquema.sql).
 """
 from __future__ import annotations
 

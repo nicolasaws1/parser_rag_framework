@@ -3,6 +3,7 @@ fastapi
 uvicorn[standard]>=0.31   # faixas de rede em FORWARDED_ALLOW_IPS
 supabase
 python-dotenv
+pymysql           # tabelas do site (api/banco.py); Python puro
 httpx
 requests          # scripts/ (acervo, checar_rls, testar_acesso)
 pymupdf           # contagem de páginas e conferência dos PDFs em acervo.py

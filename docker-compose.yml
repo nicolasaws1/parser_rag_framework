@@ -3,10 +3,10 @@
 #   cp .env.example .env    # e preencha
 #   docker compose up -d --build
 #
-# O Supabase local (banco, login e arquivos) fica no perfil `supabase`, ligado
-# por COMPOSE_PROFILES=supabase no .env. Enquanto ele não estiver ligado, a API
-# segue falando com o Supabase Cloud pelas variáveis do .env. A mudança da nuvem
-# para cá, passo a passo: docs/supabase-local.md.
+# As tabelas do site ficam no MySQL (perfil `mysql`); as contas e os arquivos, no
+# Supabase local (perfil `supabase`), que só funciona com Postgres. Quem liga os
+# perfis é COMPOSE_PROFILES, no .env, e quem escolhe o banco das tabelas é BANCO.
+# Passo a passo: docs/mysql.md e docs/supabase-local.md.
 
 services:
   api:
@@ -18,6 +18,8 @@ services:
       # Sem esta variável eles ficam ABERTOS (/api/health denuncia).
       WORKER_TOKEN: ${WORKER_TOKEN:?defina WORKER_TOKEN no .env}
       REDIS_URL: redis://redis:6379/0
+      # o .env inteiro entra na api; a senha de root do MySQL, não
+      MYSQL_ROOT_SENHA: ""
     expose:
       - "8000"
     ports:
@@ -62,9 +64,45 @@ services:
       retries: 3
     networks: [sb100]
 
+  # ── MySQL: as tabelas do site (perfil `mysql`) ───────────────────────────
+  # Imagem montada aqui porque a oficial não liga nesta CPU: ver
+  # deploy/mysql/Dockerfile. Sem porta publicada: só a api, nesta rede, fala com
+  # ele, com um usuário que não cria nem apaga tabela (deploy/mysql/02-usuarios.sh).
+  #
+  # A api NÃO depende dele para subir. Com ele fora, o site avisa e volta sozinho.
+  #
+  # As senhas saem de deploy/mysql/ambiente.py e valem na primeira subida, com o
+  # volume vazio, que leva de 1 a 2 minutos. Depois disso, trocar no .env não basta.
+  mysql:
+    build: ./deploy/mysql
+    image: sb100-mysql:8.4.13.1
+    restart: unless-stopped
+    profiles: [mysql]
+    # tempo para gravar o que está na memória antes de fechar
+    stop_grace_period: 60s
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_SENHA:-}
+      MYSQL_ROOT_HOST: localhost
+      MYSQL_SITE_SENHA: ${MYSQL_SITE_SENHA:-}
+      MYSQL_COPIA_SENHA: ${MYSQL_COPIA_SENHA:-}
+    volumes:
+      - mysql_dados:/var/lib/mysql
+      # rodam só na primeira subida, com o volume de dados vazio
+      - ./mysql/001_esquema.sql:/docker-entrypoint-initdb.d/01-esquema.sql:ro
+      - ./deploy/mysql/02-usuarios.sh:/docker-entrypoint-initdb.d/02-usuarios.sh:ro
+    healthcheck:
+      # por TCP: durante a primeira subida o MySQL só atende pelo socket
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 180s
+    networks: [sb100]
+
   # ── Supabase no servidor (perfil `supabase`) ─────────────────────────────
-  # Só as quatro peças que a API usa: banco, login (GoTrue), tabelas (PostgREST)
-  # e arquivos (Storage). Ficam de fora o Studio, realtime, funções e logs.
+  # As peças que a API usa: banco, login (GoTrue) e arquivos (Storage). O PostgREST
+  # (tabelas) tem perfil próprio, `postgrest`: só liga com BANCO=postgres. Ficam de
+  # fora o Studio, realtime, funções e logs.
   # Nenhuma publica porta: a API fala com o portão `supabase` pela rede interna,
   # e quem está fora só alcança os arquivos pelas URLs assinadas que o site
   # entrega (api/armazenamento.py).
@@ -164,7 +202,7 @@ services:
   supabase-rest:
     image: postgrest/postgrest:v14.18
     restart: unless-stopped
-    profiles: [supabase]
+    profiles: [postgrest]
     depends_on:
       supabase-db:
         condition: service_healthy
@@ -273,8 +311,10 @@ volumes:
   redis_data:
   caddy_data:
   caddy_config:
-  # Supabase local: o banco inteiro e os arquivos dos buckets. Apagar um destes
-  # é apagar o acervo. Backup: deploy/supabase/backup.sh
+  # as tabelas do site
+  mysql_dados:
+  # Supabase local: as contas e os arquivos dos buckets. Apagar um destes, ou o
+  # mysql_dados, é apagar o acervo. Backup: deploy/supabase/backup.sh
   supabase_db:
   supabase_db_config:
   supabase_storage:

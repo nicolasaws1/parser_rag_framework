@@ -19,7 +19,6 @@ referenciado e ainda assim ter arquivos soltos dentro dele.
 Arquivo mexido há menos de HORAS_RECENTE fica: a extração sobe o recorte antes de
 gravar o bloco que o cita. Mesmo assim, não use --apagar com extração rodando.
 """
-import os
 import sys
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
@@ -30,6 +29,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from api import banco  # noqa: E402
 from api.extracao import recorte_no_bucket  # noqa: E402
 
 BUCKET = "images"
@@ -158,8 +158,7 @@ def main(sb, apagar: bool = False) -> None:
 
 if __name__ == "__main__":
     from dotenv import load_dotenv
-    from supabase import create_client
 
     load_dotenv(Path(__file__).resolve().parent.parent / ".env")
-    main(create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"]),
+    main(banco.cliente(),
          apagar="--apagar" in sys.argv)

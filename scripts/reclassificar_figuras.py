@@ -18,20 +18,20 @@ O limiar de 38% foi escolhido olhando as figuras: abaixo dele são fotos, e o
 primeiro gráfico de verdade aparece em 40% (um de barras 3D com fundo cinza).
 """
 import io
-import os
 import sys
 from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
 from PIL import Image
-from supabase import create_client
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
-sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+from api import banco  # noqa: E402
+sb = banco.cliente()
 
 LIMIAR = 0.38
 

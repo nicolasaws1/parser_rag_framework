@@ -9,7 +9,6 @@ Uso:
     python scripts/registrar_pdf.py "Azevedo(2020)-Frontiers - Fernanda Bochi Dos Santos.pdf"
     python scripts/registrar_pdf.py --lista        # mostra os aprovados ainda fora do banco
 """
-import os
 import re
 import sys
 from datetime import datetime
@@ -17,14 +16,15 @@ from pathlib import Path
 
 import fitz
 from dotenv import load_dotenv
-from supabase import create_client
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 load_dotenv(ROOT / ".env")
-sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+from api import banco  # noqa: E402
+sb = banco.cliente()
 
 PDF_DIR = Path.home() / "OneDrive" / "Área de Trabalho" / "SB100" / "PDFS aprovados"
 slugify = lambda n: re.sub(r"[^a-z0-9]+", "-", Path(n).stem.lower()).strip("-")[:60]

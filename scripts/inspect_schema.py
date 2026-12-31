@@ -2,6 +2,8 @@
 Inspeciona o schema real do Supabase (tabelas, colunas, tipos) e os buckets.
 
 Usa o spec OpenAPI que o PostgREST expõe — funciona mesmo com as tabelas vazias.
+Só para BANCO=postgres. No MySQL, o esquema é o de mysql/001_esquema.sql, e
+scripts/copiar_banco.py --conferir diz se o banco bate com ele.
 Não imprime nenhuma credencial.
 
 Uso:

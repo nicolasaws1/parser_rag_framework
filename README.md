@@ -5,7 +5,7 @@
 ![status](https://img.shields.io/badge/status-em%20produ%C3%A7%C3%A3o%20interna-green)
 ![python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![api](https://img.shields.io/badge/API-FastAPI-009688)
-![db](https://img.shields.io/badge/banco-Supabase-3ECF8E)
+![db](https://img.shields.io/badge/banco-MySQL%20%2B%20Supabase-3ECF8E)
 
 Converte artigos e boletins agronômicos (texto, tabelas, figuras, gráficos e fórmulas) em **Markdown estruturado + bounding boxes**, prontos para *chunking* e vetorização. O resultado vai para o Supabase, e o site permite à equipe inspecionar e corrigir cada extração página a página antes de vetorizar.
 
@@ -33,13 +33,13 @@ O fluxo de ponta a ponta tem duas metades, porque a extração precisa de GPU e 
  Squad 01 (curadoria) ── PDFs aprovados + metadados
           │
           ▼
- Supabase ◄── scripts/acervo.py, registrar_pdf.py, sync_metadados.py   (registro)
+ Banco e arquivos ◄── scripts/acervo.py, registrar_pdf.py, sync_metadados.py   (registro)
           │
           ▼
  GPU (Colab ou servidor) ── baixar_lote.py → extrator_*.py             (extração)
           │
           ▼
- Supabase ◄── ingerir_extracao.py + gerar_figuras.py                    (ingestão)
+ Banco e arquivos ◄── ingerir_extracao.py + gerar_figuras.py            (ingestão)
           │
           ▼
  API FastAPI + front ── inspeção, edição, auditoria e fila             (servidor sem GPU)
@@ -282,6 +282,7 @@ Em `/api/qdrant` passam as rotas da lista `vetorizacao.LEITURA` (coleções, `qu
 ```
 api/                         API FastAPI (servidor sem GPU)
   main.py                    rotas de documentos, edição, auditoria, fila, curadoria e equipe
+  banco.py                   as tabelas no MySQL, com os comandos que o código já usava (BANCO no .env)
   auth.py                    autenticação via Supabase Auth (cargos admin, curador, leitor, avaliador)
   curadoria.py               ponte com a API de curadoria da Squad 01
   extracao.py                lote para a GPU e conferência/gravação do zip de extração devolvido
@@ -315,8 +316,8 @@ vetorizador/                 vetorização (precisa de GPU, ou CPU com AVX)
 scripts/                     operação do acervo e do banco
   acervo.py                  reconcilia curadoria, banco e storage
   registrar_pdf.py           registra um PDF aprovado ainda não extraído
-  sync_metadados.py          sincroniza metadados da curadoria com o Supabase
-  ingerir_extracao.py        envia uma extração ao Supabase, atualizando o documento
+  sync_metadados.py          sincroniza metadados da curadoria com o banco
+  ingerir_extracao.py        envia uma extração ao banco e ao bucket, atualizando o documento
   gerar_figuras.py           gera os recortes de figura e os liga ao bloco
   associar_legendas.py       liga as figuras já extraídas à legenda do autor, pela posição na página
   reclassificar_figuras.py   corrige figuras marcadas como gráfico que são fotografia
@@ -329,14 +330,17 @@ scripts/                     operação do acervo e do banco
   testar_orfaos.py           testa o que o limpar_orfaos.py mantém e remove (sem rede)
   testar_documento_rag.py    testa as rotas do PDF original e do artigo inteiro (sem rede)
   testar_portas.py           tenta abrir todas as rotas sem login e com o cargo errado (sem rede)
-  testar_abas_docs.py        confere se as abas APIs e Banco de dados batem com as rotas e as migrações (sem rede)
+  testar_abas_docs.py        confere se as abas APIs e Banco de dados batem com as rotas e o esquema (sem rede)
   testar_sessao.py           sessão do login, endereço de quem pede e gravação da edição (sem rede)
   testar_metadados.py        confere se o card de metadados da aba Extração lista os campos que vão ao Qdrant (sem rede)
+  testar_banco.py            testa a camada do MySQL, quedas e a troca de banco (sem rede e sem banco)
+  copiar_banco.py            copia as tabelas do Postgres para o MySQL, compara os dois e faz o caminho de volta
   checar_tudo.py             roda todas as conferências e devolve um veredito
   checar_rls.py, checar_deploy.py, testar_acesso.py, diag_supabase.py, inspect_schema.py
   criar_usuario.py           cria usuário no Supabase Auth pela linha de comando
-supabase/                    migrações SQL, em ordem (001 a 008, incluindo RLS)
-deploy/                      Caddyfiles do HTTPS (certificado interno e de origem)
+mysql/                       as tabelas no MySQL (001_esquema.sql)
+supabase/                    as mesmas tabelas no Postgres, em ordem (001 a 008, incluindo RLS)
+deploy/                      Caddyfiles do HTTPS, imagem e usuários do MySQL, Supabase local e backup
 docs/                        relatório técnico, deploy e notas de pesquisa
 sb100.py                     extração e vetorização pela linha de comando, num servidor só com terminal
 Dockerfile, docker-compose.yml
@@ -361,7 +365,7 @@ cp .env.example .env    # e preencha, incluindo WORKER_TOKEN
 docker compose up -d --build
 ```
 
-Sobe três contêineres: `api` (FastAPI, usuário sem privilégio, com healthcheck), `redis` (pais e imagens, só na rede interna) e `caddy` (HTTPS). O passo a passo está em [`docs/deploy.md`](docs/deploy.md). Com `COMPOSE_PROFILES=supabase` no `.env`, sobe também o Supabase no próprio servidor (banco, login, tabelas e arquivos, sem porta publicada); a mudança da nuvem para lá está em [`docs/supabase-local.md`](docs/supabase-local.md).
+Sobe três contêineres: `api` (FastAPI, usuário sem privilégio, com healthcheck), `redis` (pais e imagens, só na rede interna) e `caddy` (HTTPS). O passo a passo está em [`docs/deploy.md`](docs/deploy.md). Com `COMPOSE_PROFILES=supabase` no `.env`, sobe também o Supabase no próprio servidor (login e arquivos, sem porta publicada; [`docs/supabase-local.md`](docs/supabase-local.md)), e com o perfil `mysql`, o banco das tabelas ([`docs/mysql.md`](docs/mysql.md)).
 
 ### Extração (GPU)
 
@@ -454,13 +458,14 @@ O cargo `avaliador` é para quem só avalia as descrições de figura: entra nas
 | `rotulo` | o que o leitor da página disse que o bloco é: `titulo`, `titulo_documento`, `cabecalho`, `rodape`, `margem`, `legenda`, `nota`, `lista`, `formula`, `sumario`, `referencias`, `texto`, `tabela`, `figura`... (ver `extractor/rotulos.py`). Ausente nas extrações anteriores a 11/12/2026 |
 | `rotulo_origem` | quem rotulou e com que nome: `chandra:Section-Header`, `docling:section_header`, `yolo:title` |
 
-No Supabase, `document.md` vai para `pdfs.markdown`, cada bloco vira uma linha de `page_blocks` e as imagens de página vão para o bucket `images`.
+No banco, `document.md` vai para `pdfs.markdown`, cada bloco vira uma linha de `page_blocks` e as imagens de página vão para o bucket `images`.
 
 ## Stack
 
 - **Extração:** Python, com DocLayout-YOLO, Chandra OCR 2, Docling e PyMuPDF (GPU).
 - **API:** FastAPI + Uvicorn, em Docker, atrás do Caddy (HTTPS).
-- **Banco e storage:** Supabase (Postgres com RLS, Auth e Storage), na nuvem ou no próprio servidor ([`docs/supabase-local.md`](docs/supabase-local.md)).
+- **Banco:** MySQL 8.4 para as tabelas ([`docs/mysql.md`](docs/mysql.md)). `BANCO=postgres` no `.env` as mantém no Postgres do Supabase.
+- **Login e arquivos:** Supabase Auth e Storage, que só funcionam com Postgres, no próprio servidor ([`docs/supabase-local.md`](docs/supabase-local.md)).
 - **Front:** HTML + CSS + JavaScript puro, sem framework e sem build.
 - **Vetor:** Qdrant (collection `sb100`).
 - **Pais e imagens do RAG:** Redis 7.4, no mesmo `docker compose` do site.
@@ -473,11 +478,12 @@ No Supabase, `document.md` vai para `pdfs.markdown`, cada bloco vira uma linha d
 - [`docs/colab-extracao.md`](docs/colab-extracao.md): extrair um lote no Colab.
 - [`docs/guia-vm-gcp.md`](docs/guia-vm-gcp.md): extrair e vetorizar numa VM com GPU do GCP, do zero.
 - [`docs/infra-gcp.md`](docs/infra-gcp.md): o que a VM do GCP precisa (GPU, disco, imagem, rede) e a subida automática.
+- [`docs/mysql.md`](docs/mysql.md): as tabelas no MySQL (cópia, troca, volta, backup e restauração).
 - [`docs/supabase-local.md`](docs/supabase-local.md): tirar o Supabase da nuvem e rodar no servidor (cópia dos dados, troca, volta e backup).
 
 ## Status e próximos passos
 
-Em uso interno pela equipe do SB100, com autenticação real (Supabase Auth), RLS no banco e trilha de auditoria.
+Em uso interno pela equipe do SB100, com autenticação real (Supabase Auth), banco fechado para fora e trilha de auditoria.
 
 - [x] Vetorização no Qdrant pela aba Vetorização (pacote para GPU e upload dos vetores).
 - [ ] Vetorizar no próprio servidor: a CPU da VM não expõe AVX; depende de mudar o tipo de CPU da VM.

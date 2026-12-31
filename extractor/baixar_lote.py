@@ -17,13 +17,14 @@ import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
-from supabase import create_client
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
-sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+from api import banco  # noqa: E402
+sb = banco.cliente()
 
 DESTINO = Path(os.environ.get("PDFS_DIR",
                               Path(os.environ.get("SB100_DIR", "/content")) / "pdfs"))

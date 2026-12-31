@@ -8,8 +8,9 @@ erra feio e em silêncio.
 Cadastro é INTERNO: não existe auto-registro. Só quem já tem conta cria outra
 conta — a checagem está em `exigir_usuario` no endpoint de criação.
 
-O perfil (nome e cargo) fica em `public.profiles`, com o mesmo id do usuário do
-Auth. O Auth guarda a credencial; o profile, quem é a pessoa aqui dentro.
+O perfil (nome e cargo) fica na tabela `profiles`, com o mesmo id do usuário do
+Auth. O Auth guarda a credencial; o profile, quem é a pessoa aqui dentro. Com o
+banco no MySQL os dois ficam em lugares diferentes, e nada os liga além do id.
 """
 import os
 from hmac import compare_digest
@@ -29,6 +30,12 @@ CARGOS = ("admin", "curador", "leitor", "avaliador")
 # avaliação, o registro de entrada e saída e a própria conta. Assim uma rota
 # nova nasce fechada para ele, em vez de depender de alguém lembrar de fechar.
 SO_AVALIACAO = "avaliador"
+
+
+def supabase_vivo() -> None:
+    """Levanta erro se o serviço de contas não responder. Para o /api/health."""
+    httpx.get(f"{os.environ['SUPABASE_URL'].rstrip('/')}/auth/v1/health", timeout=5,
+              headers={"apikey": os.environ["SUPABASE_ANON_KEY"]}).raise_for_status()
 
 
 def token_do(pedido: Request) -> str | None:
@@ -55,12 +62,14 @@ def usuario_do(pedido: Request, sb) -> dict | None:
             return None
     except Exception:
         return None
-    perfil = {}
     try:
         r = sb.table("profiles").select("*").eq("id", u.id).execute().data
-        perfil = r[0] if r else {}
-    except Exception:
-        pass
+    except Exception as e:
+        # sem o cargo não dá para saber o que a pessoa pode. Cair em "leitor"
+        # daria a um avaliador acesso ao acervo enquanto o banco estivesse fora
+        print(f"[aviso] não li o cargo de {u.id}: {e}")
+        raise HTTPException(503, "banco de dados indisponível; tente de novo em instantes")
+    perfil = r[0] if r else {}
     return {"id": u.id, "email": u.email,
             "nome": perfil.get("name") or (u.email or "").split("@")[0],
             "cargo": perfil.get("role") or "leitor"}

@@ -25,7 +25,6 @@ O JSON é uma lista com as chaves "Título", "Autores", "Ano", "Periódico",
 """
 import argparse
 import json
-import os
 import re
 import sys
 import unicodedata
@@ -34,7 +33,6 @@ from pathlib import Path
 
 import fitz
 from dotenv import load_dotenv
-from supabase import create_client
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -42,6 +40,7 @@ if hasattr(sys.stdout, "reconfigure"):
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 load_dotenv(ROOT / ".env")
+from api import banco  # noqa: E402
 BACKUPS = ROOT.parent / "backups"
 
 
@@ -176,7 +175,7 @@ def main() -> None:
     print(f"{len(pdfs)} PDFs em {args.pasta}, {len(metas)} metadados em {args.metadados.name}\n")
 
     pares, avisos = casar(pdfs, metas)
-    sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+    sb = banco.cliente()
     no_banco = sb.table("pdfs").select("id,pdf_file,document_url").execute().data
     arquivos = {p["pdf_file"] for p in no_banco} | {p["document_url"] for p in no_banco if p["document_url"]}
     dois = {compacto(x["doi"]) for x in sb.table("article_metadata").select("doi").execute().data

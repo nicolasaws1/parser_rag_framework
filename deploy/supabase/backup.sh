@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Backup do Supabase local: banco e arquivos dos buckets.
+# Backup do site: tabelas (MySQL), contas e arquivos dos buckets (Supabase local).
 #
 #   bash deploy/supabase/backup.sh
 #
@@ -8,6 +8,7 @@
 # Grava em ../sb100-backups/AAAA-MM-DD_HHMM/ (fora do repositório, chmod 700):
 #   esquema.sql, dados.sql, contagens.txt  o formato que migrar_banco.sh --de lê
 #   storage.tar                            os arquivos do volume do Storage
+#   mysql.sql, contagens_mysql.txt         as tabelas do site (com BANCO=mysql)
 # e apaga os backups com mais de MANTER dias (padrão 14).
 #
 # Todo dia às 3h30, no cron do seu usuário. Para instalar (não duplica):
@@ -22,6 +23,7 @@
 #   sudo docker compose run --rm --no-deps -v "$PWD/../sb100-backups/<pasta>:/b:ro" \
 #        --entrypoint sh supabase-storage -c 'tar -xf /b/storage.tar -C /var/lib/storage'
 #   sudo docker compose up -d supabase-storage
+# Para restaurar as tabelas do MySQL (apaga as que estiverem lá): docs/mysql.md
 set -euo pipefail
 # no log do cron, um backup que falhou tem de dizer onde
 trap 'echo "$(date "+%F %T") ERRO: o backup falhou na linha $LINENO" >&2' ERR
@@ -59,6 +61,25 @@ select n.nspname || '.' || c.relname || '|' ||
  order by 1;" > "$PASTA/contagens.txt"
 "${DC[@]}" exec -T supabase-storage tar -C /var/lib/storage -cf - . > "$PASTA/storage.tar"
 
-echo "$(date '+%F %T') pronto: $(du -sh "$PASTA" | cut -f1), $(wc -l < "$PASTA/contagens.txt") tabelas"
+# com BANCO=mysql, um MySQL parado tem de derrubar o backup, não passar calado
+TABELAS_NO=$(sed -n 's/^BANCO=//p' .env | tail -n 1 | tr -d '\r')
+LIGADOS=$("${DC[@]}" ps --services --status running)
+if [ "$TABELAS_NO" = mysql ] || grep -x mysql <<< "$LIGADOS" > /dev/null; then
+  # a senha vem do ambiente do contêiner: não passa pela linha de comando
+  # shellcheck disable=SC2016
+  "${DC[@]}" exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump -uroot \
+    --single-transaction --quick --triggers --no-tablespaces --set-gtid-purged=OFF \
+    --hex-blob --default-character-set=utf8mb4 --databases sb100' > "$PASTA/mysql.sql"
+  # o mysqldump só escreve esta linha se foi até o fim
+  tail -n 1 "$PASTA/mysql.sql" | grep '^-- Dump completed' > /dev/null
+  # shellcheck disable=SC2016
+  "${DC[@]}" exec -T mysql sh -c 'for t in $(MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -N -B \
+      -e "select table_name from information_schema.tables where table_schema=\"sb100\" and table_type=\"BASE TABLE\" order by 1"); do
+    MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -N -B -e "select concat(\"$t\", \"|\", count(*)) from sb100.$t" || exit 1
+  done' > "$PASTA/contagens_mysql.txt"
+  [ "$(wc -l < "$PASTA/contagens_mysql.txt")" -ge 9 ]
+fi
+
+echo "$(date '+%F %T') pronto: $(du -sh "$PASTA" | cut -f1), $(cat "$PASTA"/contagens*.txt | wc -l) tabelas"
 find "$DESTINO" -mindepth 1 -maxdepth 1 -type d -name '20[0-9][0-9]-*' -mtime "+$MANTER" \
   -print -exec rm -rf {} +

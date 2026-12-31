@@ -30,10 +30,12 @@ print("=" * 60)
 H = {"apikey": SECRET, "Authorization": f"Bearer {SECRET}"}
 
 testes = [
-    ("REST raiz (OpenAPI)", f"{URL}/rest/v1/"),
-    ("tabela pdfs",         f"{URL}/rest/v1/pdfs?select=*&limit=1"),
+    ("contas (GoTrue)",     f"{URL}/auth/v1/health"),
     ("storage buckets",     f"{URL}/storage/v1/bucket"),
 ]
+if os.environ.get("BANCO", "").strip().lower() != "mysql":     # no MySQL não há PostgREST
+    testes += [("REST raiz (OpenAPI)", f"{URL}/rest/v1/"),
+               ("tabela pdfs",         f"{URL}/rest/v1/pdfs?select=*&limit=1")]
 
 with httpx.Client(follow_redirects=True, timeout=30) as c:
     for nome, url in testes:

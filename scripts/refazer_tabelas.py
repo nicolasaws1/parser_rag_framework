@@ -26,7 +26,6 @@ script só avisa quais contêm tabela afetada. No fim, lista os documentos que
 precisam ser vetorizados de novo.
 """
 import json
-import os
 import re
 import sys
 from collections import defaultdict
@@ -34,7 +33,6 @@ from datetime import datetime
 from pathlib import Path
 
 from dotenv import load_dotenv
-from supabase import create_client
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
@@ -42,11 +40,13 @@ if hasattr(sys.stdout, "reconfigure"):
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "extractor"))
 sys.path.insert(0, str(RAIZ / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 load_dotenv(RAIZ / ".env")
+from api import banco  # noqa: E402
 import documento_md as D  # noqa: E402
 import tabela_html as T  # noqa: E402
 
-sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+sb = banco.cliente()
 BACKUPS = RAIZ.parent / "backups"
 
 

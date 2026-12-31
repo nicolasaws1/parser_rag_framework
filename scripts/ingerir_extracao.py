@@ -19,7 +19,6 @@ import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
-from supabase import create_client
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
@@ -28,9 +27,10 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 load_dotenv(RAIZ / ".env")
 
+from api import banco  # noqa: E402
 from api import extracao  # noqa: E402
 
-sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+sb = banco.cliente()
 
 
 def main() -> None:

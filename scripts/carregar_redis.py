@@ -22,7 +22,6 @@ limpar    pais de coleção que não existe mais ou de documento que saiu do ace
 Só lê o Supabase e o Qdrant; tudo que escreve é no Redis.
 """
 import argparse
-import os
 import sys
 import time
 from pathlib import Path
@@ -36,6 +35,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 load_dotenv(RAIZ / ".env")
 
+from api import banco  # noqa: E402
 from api import redis_rag, vetorizacao  # noqa: E402
 
 
@@ -152,8 +152,7 @@ def main() -> int:
     x.add_argument("--aplicar", action="store_true")
     s.add_parser("limpar").add_argument("--aplicar", action="store_true")
     a = p.parse_args()
-    from supabase import create_client
-    sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+    sb = banco.cliente()
     try:
         return {"situacao": situacao, "imagens": imagens, "pais": pais, "limpar": limpar}[a.acao](sb, a)
     except redis_rag.RedisFora as e:

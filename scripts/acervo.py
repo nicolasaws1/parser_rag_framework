@@ -30,7 +30,6 @@ from pathlib import Path
 import fitz
 import requests
 from dotenv import load_dotenv
-from supabase import create_client
 
 if hasattr(sys.stdout, "reconfigure"):
     # line_buffering: sem isso o progresso some no buffer quando se redireciona
@@ -41,9 +40,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 load_dotenv(ROOT / ".env")
 
+from api import banco  # noqa: E402
 from api import curadoria  # noqa: E402  (precisa do .env carregado antes)
 
-sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+sb = banco.cliente()
 API_BASE = os.environ["CURATION_API_URL"]
 
 PASTA = Path(os.environ.get(

@@ -61,6 +61,7 @@ BANCO = {"profiles": [{"id": "u1", "name": "Ana", "role": "curador"}], "pdfs": [
 class Tabela:
     def __init__(self, nome): self.nome, self.f, self.novo = nome, [], None
     def select(self, *_, **__): return self
+    def limit(self, _): return self
     def eq(self, c, v): self.f.append((c, v)); return self
     def upsert(self, linha, **_): self.novo = linha; return self
 

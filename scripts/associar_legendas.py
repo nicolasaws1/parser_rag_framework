@@ -11,13 +11,11 @@ A página com edição manual fica de fora: a correção de quem editou vale mai
 Muda o texto do trecho da figura. Documento já vetorizado precisa ser regravado
 na coleção para a busca enxergar a legenda.
 """
-import os
 import sys
 from collections import defaultdict
 from pathlib import Path
 
 from dotenv import load_dotenv
-from supabase import create_client
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
@@ -25,9 +23,10 @@ if hasattr(sys.stdout, "reconfigure"):
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 load_dotenv(RAIZ / ".env")
+from api import banco  # noqa: E402
 from api import legendas  # noqa: E402
 
-sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+sb = banco.cliente()
 
 
 def blocos_das_paginas(pdf_id: str, paginas: list[int]) -> list[dict]:

@@ -1,5 +1,6 @@
 """
-Confere o Supabase local do jeito que o site usa: login, tabelas, RLS e arquivos.
+Confere o Supabase local e o banco das tabelas do jeito que o site usa: login,
+tabelas, acesso fechado e arquivos.
 
 Antes da troca (o site ainda na nuvem), com as chaves SUPA_* do .env:
     sudo docker compose run --rm api python scripts/conferir_supabase_local.py
@@ -87,8 +88,23 @@ def main() -> int:
                  json={"email": f"ninguem-{int(time.time())}@conferencia.invalid", "password": "x" * 12})
     marca(r.status_code in (400, 403, 422), f"cadastro por conta própria fechado ({r.status_code})")
 
-    print("\ntabelas (service_role lê; anon não lê nada)")
-    for t in TABELAS:
+    from api import banco
+    no_mysql = banco.em_uso() == "mysql"
+    if no_mysql:
+        print("\ntabelas (no MySQL, com o usuário do site; o PostgREST tem de estar desligado)")
+        tab = banco.Cliente(None, banco.conexoes_do_ambiente())
+        for t in TABELAS:
+            try:
+                n = tab.table(t).select("*", count="exact").limit(1).execute().count
+                marca(True, f"{t}: {n} linhas")
+            except Exception as e:
+                marca(False, f"{t}: {str(e)[:120]}")
+        r = cli.get(f"{url}/rest/v1/pdfs", headers=h_srv, params={"select": "id", "limit": 1})
+        marca(r.status_code >= 500 or r.status_code == 404,
+              f"PostgREST {'desligado' if r.status_code >= 500 else 'RESPONDE'} ({r.status_code})")
+    else:
+        print("\ntabelas (service_role lê; anon não lê nada)")
+    for t in [] if no_mysql else TABELAS:
         r = cli.get(f"{url}/rest/v1/{t}", headers={**h_srv, "Prefer": "count=exact", "Range": "0-0"},
                     params={"select": "*"})
         total = (r.headers.get("content-range") or "*/?").split("/")[-1]
@@ -105,7 +121,7 @@ def main() -> int:
     sb = create_client(url, service)
     nomes = {b.id for b in sb.storage.list_buckets()}
     marca({"images", "pdfs"} <= nomes, f"buckets: {', '.join(sorted(nomes)) or 'nenhum'}")
-    imgs = [i["image_file"] for i in (sb.table("page_images").select("image_file").limit(500)
+    imgs = [i["image_file"] for i in ((tab if no_mysql else sb).table("page_images").select("image_file").limit(500)
                                       .execute().data or []) if i.get("image_file")]
     amostra = random.sample(imgs, min(3, len(imgs)))
     marca(bool(amostra), f"{len(imgs)} páginas na amostra de page_images")

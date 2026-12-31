@@ -11,19 +11,19 @@ A senha NÃO vai por argumento (ficaria no histórico do shell): é pedida na ho
 sem eco. Cargos: admin, curador, leitor.
 """
 import getpass
-import os
 import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
-from supabase import create_client
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 load_dotenv(ROOT / ".env")
-sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+from api import banco  # noqa: E402
+sb = banco.cliente()
 
 CARGOS = ("admin", "curador", "leitor")
 
@@ -50,7 +50,12 @@ def main() -> None:
         sys.exit(f"não deu para criar no Auth: {str(e)[:200]}")
 
     uid = criado.user.id
-    sb.table("profiles").upsert({"id": uid, "name": nome, "role": cargo}).execute()
+    try:
+        sb.table("profiles").upsert({"id": uid, "name": nome, "role": cargo}).execute()
+    except Exception as e:
+        # a conta e o cargo ficam em bancos diferentes: sem o cargo, a conta entraria como leitor
+        sb.auth.admin.delete_user(uid)
+        sys.exit(f"o banco não gravou o cargo, e a conta foi desfeita: {str(e)[:200]}")
     try:
         sb.table("audit_log").insert({
             "evento": "integrante_cadastrado", "ator": "criar_usuario.py", "alvo": uid,

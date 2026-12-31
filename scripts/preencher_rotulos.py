@@ -32,7 +32,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import random
 import re
 import sys
@@ -42,7 +41,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
-from supabase import create_client
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
@@ -52,6 +50,7 @@ sys.path.insert(0, str(RAIZ / "extractor"))
 sys.path.insert(0, str(RAIZ))
 load_dotenv(RAIZ / ".env")
 import rotulos as R  # noqa: E402
+from api import banco  # noqa: E402
 from api import chunker  # noqa: E402
 from api.armazenamento import publica  # noqa: E402  (URL que o Colab alcança)
 
@@ -68,7 +67,7 @@ _sb = None
 def sb():
     global _sb
     if _sb is None:
-        _sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+        _sb = banco.cliente()
     return _sb
 
 

@@ -19,14 +19,15 @@ from pathlib import Path
 from datetime import datetime
 
 from dotenv import load_dotenv
-from supabase import create_client
 
 # console do Windows (cp1252) não imprime emoji — força UTF-8
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 load_dotenv()
-sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+from api import banco  # noqa: E402
+sb = banco.cliente()
 
 ROOT = Path(__file__).resolve().parent.parent
 

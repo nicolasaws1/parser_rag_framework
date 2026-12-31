@@ -23,20 +23,20 @@ em alta, cortado pela bbox que está no próprio `page_blocks`. Duas razões:
 Serve para o que já foi extraído e para o que vier depois, sem depender de a
 pasta da extração ainda existir na máquina de alguém.
 """
-import os
 import sys
 from pathlib import Path
 
 import fitz
 from dotenv import load_dotenv
-from supabase import create_client
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
 
 RAIZ = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 load_dotenv(RAIZ / ".env")
-sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+from api import banco  # noqa: E402
+sb = banco.cliente()
 
 ESCALA = 2.4       # ~2600 px de largura na página A4; recorte típico passa de 1200 px
 MARGEM = 0.012     # fração da página, para não cortar rótulo de eixo nem legenda colada

@@ -21,20 +21,21 @@ from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
-from supabase import create_client
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 load_dotenv(ROOT / ".env")
+from api import banco  # noqa: E402
 
 API_BASE = os.environ.get("CURATION_API_URL", "https://sb100cientometria.optin.com.br")
 API_USER = os.environ.get("CURATION_API_USER", "")
 API_PWD = os.environ.get("CURATION_API_PASSWORD", "")
 APLICAR = "--aplicar" in sys.argv
 
-sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+sb = banco.cliente()
 
 # nome no Supabase -> chave na API. Único lugar a mexer quando a API mudar.
 CAMPOS = {

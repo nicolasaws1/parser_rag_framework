@@ -8,7 +8,11 @@ pago do Supabase é necessário depois disso.
 aconteceu está em "Registro da troca", no fim; o resto deste arquivo fica como
 manual (backup, restauração, migração nova, e a volta, se um dia precisar).
 
-O que o site usa do Supabase, e que vem para cá:
+**As tabelas saíram daqui.** Com `BANCO=mysql` no `.env`, elas ficam no MySQL
+([mysql.md](mysql.md)); no Supabase ficam as contas e os arquivos, e o PostgREST
+(`supabase-rest`) fica desligado.
+
+O que o site usava do Supabase em 28/12/2026, e que veio para cá:
 
 | Peça | Serviço no compose | Na nuvem, em 28/12/2026 |
 |---|---|---|
@@ -197,7 +201,8 @@ horas; depois disso, o caminho é consertar o local.
   sudo docker compose exec supabase-db psql -h 127.0.0.1 -U supabase_admin -d postgres
   ```
 
-- **Migração nova** (um `supabase/009_*.sql`): aplica-se no local, do mesmo jeito:
+- **Tabela ou coluna nova:** com `BANCO=mysql`, ver [mysql.md](mysql.md). Só com
+  `BANCO=postgres`, um `supabase/009_*.sql` se aplica assim:
 
   ```bash
   sudo docker compose exec -T supabase-db psql -h 127.0.0.1 -U supabase_admin -d postgres \
@@ -213,7 +218,8 @@ horas; depois disso, o caminho é consertar o local.
 
 ## Restaurar um backup
 
-Num Supabase local zerado (ver "Começar de novo"):
+As tabelas do MySQL: ver [mysql.md](mysql.md). As contas e os arquivos, num Supabase
+local zerado (ver "Começar de novo"):
 
 ```bash
 bash deploy/supabase/migrar_banco.sh --de ~/sb100-backups/<pasta>
@@ -229,7 +235,7 @@ Apaga o Supabase local inteiro: banco, contas e arquivos copiados. Antes da
 troca isso é só o ensaio; **depois da troca é o acervo**, não faça.
 
 ```bash
-sudo docker compose rm -sf supabase supabase-db supabase-auth supabase-rest supabase-storage
+sudo docker compose --profile postgrest rm -sf supabase supabase-db supabase-auth supabase-rest supabase-storage
 sudo docker volume rm parser_rag_framework_supabase_db parser_rag_framework_supabase_db_config \
      parser_rag_framework_supabase_storage
 rm -f ~/sb100-backups/referencia/esquema_nuvem.sql
@@ -275,7 +281,8 @@ cópia dos buckets.
 Feita pelo Nicolas no servidor, com o site fora do ar por uns 15 minutos.
 
 - **CPU.** O servidor só tem SSE2. `mysql:8.4` não roda ("CPU does not support
-  x86-64-v2"); todas as imagens do Supabase daqui rodam.
+  x86-64-v2"); todas as imagens do Supabase daqui rodam. (O MySQL que roda lá é o
+  feito para Oracle Linux 8: ver mysql.md.)
 - **Primeira subida do banco.** O `roles.sql` do compose oficial dava senha a
   `supabase_functions_admin`, que só existe com as funções; o init caía e o
   banco ficava pela metade. Corrigido (`7f98e8e`); recomeçou do zero.

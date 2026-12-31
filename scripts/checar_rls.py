@@ -10,6 +10,9 @@ Sai com código 1 se algo estiver aberto, para poder entrar num pipeline.
 Rodar depois de aplicar supabase/007_rls.sql, e de novo depois de qualquer
 migração que crie tabela — `alter default privileges` cobre o GRANT, mas não
 impede alguém de escrever uma política `using (true)` sem pensar.
+
+Com BANCO=mysql as tabelas não passam mais pelo Supabase, e o certo é o PostgREST
+desligado: qualquer resposta dele que não seja "fora do ar" é falha.
 """
 import os
 import sys
@@ -30,8 +33,24 @@ TABELAS = ["pdfs", "page_images", "page_blocks", "article_metadata", "profiles",
            "figure_reviews"]
 
 
+def postgrest_desligado(h: dict) -> None:
+    try:
+        cod = requests.get(f"{URL}/rest/v1/pdfs?select=id&limit=1", headers=h, timeout=30).status_code
+    except requests.ConnectionError as e:
+        # sem falar com o portão não dá para afirmar nada
+        sys.exit(f"FALHOU: o portão do Supabase não respondeu: {str(e)[:80]}")
+    if cod in (502, 503, 504):
+        print(f"OK: as tabelas estão no MySQL e o PostgREST está desligado ({cod})")
+        return
+    sys.exit(f"FALHOU: BANCO=mysql, mas o PostgREST ainda responde ({cod}). Desligue com:\n"
+             "  sudo docker compose --profile postgrest rm -sf supabase-rest")
+
+
 def main() -> None:
     h = {"apikey": ANON, "Authorization": f"Bearer {ANON}"}
+    if os.environ.get("BANCO", "").strip().lower() == "mysql":
+        postgrest_desligado(h)
+        return
     abertas, sem_resposta = [], []
     print(f"lendo {URL} com a chave anon\n")
     for t in TABELAS:
