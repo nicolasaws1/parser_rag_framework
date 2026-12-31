@@ -307,9 +307,11 @@ ok("id dos pontos das coleções do LangChain", chunker.id_do_ponto("c", "pdf", 
 # ─────────────────────── pacote: o pai nasce antes ──────────────────────────
 
 V.criar_colecao("pais_teste", "coleção de teste com pai e filho", "eu", "recursive", 1024, 20, "secao")
-V.criar_colecao("sem_pais", "coleção de teste sem pai e filho", "eu", "recursive", 1024, 20)
+V.criar_colecao("sem_pais", "coleção de teste sem pai e filho", "eu", "recursive", 1024, 20, "")
+V.criar_colecao("padrao", "coleção criada sem escolher")
 ok("o pai e filho fica no metadado da coleção", Q.c["pais_teste"]["meta"]["pais"] == "secao"
    and "pais" not in Q.c["sem_pais"]["meta"])
+ok("coleção criada sem escolher nasce com pai e filho", Q.c.pop("padrao")["meta"].get("pais") == "secao")
 levanta("tipo de pai desconhecido", ValueError, lambda: V.criar_colecao("outra", "descrição qualquer", pais="pagina"))
 
 Redis.ligado(False)
@@ -470,6 +472,8 @@ ok("extração nova troca as imagens sozinha", redis_rag.imagem(fig, baixar)[::2
 from fastapi.testclient import TestClient  # noqa: E402
 
 from api import auth, main as M  # noqa: E402
+
+ok("e pela rota do site também", M.NovaColecao(nome="x").pais == "secao")
 
 M.sb = sb
 auth.usuario_do = lambda pedido, _: ({"id": "1", "email": "a@b", "nome": "a", "cargo": pedido.headers["X-Cargo"]}

@@ -67,7 +67,7 @@ não abre seção. Definições iguais às do estudo de chunking do TG; código 
 
 ### Pai e filho
 
-Também escolhido na criação da coleção, e também não muda. Os trechos são cortados
+Vem ligado em toda coleção nova criada no site, e também não muda. Os trechos são cortados
 dentro das seções do artigo e levam `parentchunk_id` (a seção, guardada no Redis do site) e
 `parentchunk_indice`. O pacote já sai com os pais prontos, e este lado não fala com o Redis.
 O código da GPU e o do site precisam ser da mesma versão: se o corte das seções não

@@ -1058,8 +1058,8 @@
         <div class="vet-barra" style="margin-top:10px">
           <label for="vet-nova-pais" style="font-size:12.5px;font-weight:700">Pai e filho</label>
           <select id="vet-nova-pais" onchange="vetPaisDica()">
-            <option value="" selected>não usar</option>
-            <option value="secao">pai = seção do artigo</option>
+            <option value="secao" selected>pai = seção do artigo</option>
+            <option value="">não usar</option>
           </select>
         </div>
         <div id="vet-pais-dica" style="font-size:12px;margin-top:4px"></div>
@@ -2613,7 +2613,7 @@ function vetEstrategiaDica(){
 }
 /* pai e filho: os pais ficam no Redis do servidor (api/redis_rag.py) */
 var VET_PAIS={
-  "":"A busca devolve só o trecho encontrado.",
+  "":"A busca devolve só o trecho encontrado, sem a seção do artigo. Não dá para ligar depois: seria preciso criar outra coleção e vetorizar de novo.",
   secao:"Os trechos são cortados dentro de cada seção e levam o parentchunk_id dela. A busca encontra pelo trecho, que é preciso, e o agente lê a seção inteira (400 a 4.400 caracteres), com as tabelas e figuras dela, direto do Redis."
 };
 function vetPaisDica(){
@@ -2640,7 +2640,7 @@ async function vetCriarColecao(){
     var r=await apiFetch(API+"/vetorizacao/colecoes",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({nome:nome, descricao:desc, estrategia:est, tamanho:tam, sobreposicao_pct:pct, pais:pais})});
     var j=await r.json(); if(!r.ok) throw new Error(j.detail||("HTTP "+r.status));
-    el("vet-nova-nome").value=""; el("vet-nova-desc").value=""; el("vet-nova-pais").value=""; VET_SEL.clear(); vetNovaAbrir(false);
+    el("vet-nova-nome").value=""; el("vet-nova-desc").value=""; el("vet-nova-pais").value="secao"; VET_SEL.clear(); vetNovaAbrir(false);
     try{ localStorage.setItem("sb100_vet_col", j.nome); }catch(_){}
     await vetCarregarColecoes(j.nome);
   }catch(e){ alert("Não criou: "+e.message); }

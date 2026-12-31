@@ -984,7 +984,7 @@ class NovaColecao(BaseModel):
     estrategia: str = "recursive"      # chunking do LangChain: recursive, struct, semantic, fixed
     tamanho: int = 1024                # caracteres por trecho: 512, 1024 ou 2048
     sobreposicao_pct: int = 20         # 0, 10, 15, 20 ou 25% do tamanho
-    pais: str = ""                     # "secao" = pai e filho, com o pai no Redis
+    pais: str = "secao"                # pai e filho, com o pai no Redis; "" cria sem
 
 
 class DescricaoColecao(BaseModel):

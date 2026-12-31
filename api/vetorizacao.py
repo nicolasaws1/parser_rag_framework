@@ -170,7 +170,7 @@ def _descricao(texto: str) -> str:
 
 def criar_colecao(nome: str, descricao: str = "", quem: str = "",
                   estrategia: str = "recursive", tamanho: int = chunker.TAMANHO,
-                  sobreposicao_pct: int = 20, pais: str = "") -> dict:
+                  sobreposicao_pct: int = 20, pais: str = "secao") -> dict:
     """Cria a coleção e grava nela, como metadado do próprio Qdrant, a descrição
     escrita por quem criou e o que já se sabe na hora: data, autor, modelos e
     fatiamento. Fica junto da coleção, para quem a consultar de outro lugar.
@@ -179,8 +179,9 @@ def criar_colecao(nome: str, descricao: str = "", quem: str = "",
     sobreposição são escolhidos aqui e não mudam depois: todo pacote desta
     coleção sai com eles, então os trechos nunca se misturam.
 
-    `pais="secao"` liga o pai e filho: os trechos são cortados dentro das seções
-    do artigo e cada um aponta para a sua, guardada no Redis."""
+    `pais="secao"`, o padrão, liga o pai e filho: os trechos são cortados dentro
+    das seções do artigo e cada um aponta para a sua, guardada no Redis. Com
+    `pais=""` a coleção sai sem isso, e não dá para ligar depois."""
     if not _NOME_OK.match(nome or ""):
         raise ValueError("nome: 3 a 63 caracteres, só minúsculas, números e _")
     descricao = _descricao(descricao)

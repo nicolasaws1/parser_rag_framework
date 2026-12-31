@@ -213,7 +213,7 @@ QDRANT_API_KEY=... python vetorizador/rodar_vetorizacao.py pacote_….zip --envi
 
 ## Pai e filho, e o Redis
 
-Opção escolhida ao criar a coleção, na aba Vetorização. Não muda depois, e as coleções que já existem seguem como estão.
+Vem ligado em toda coleção criada na aba Vetorização; quem não quiser troca para "não usar" no formulário. Não muda depois, e as coleções que já existem seguem como estão.
 
 **Pai** é a seção do artigo. **Filho** é o trecho que vira ponto no Qdrant: ele é cortado dentro da seção e leva o `parentchunk_id` dela. A busca encontra pelo filho, que é curto e preciso, e quem responde lê o pai, que tem o contexto.
 
