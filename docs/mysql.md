@@ -98,13 +98,17 @@ start api` devolve o site como estava.
 ```bash
 python3 deploy/mysql/ambiente.py usar mysql
 sudo docker compose up -d api
-sudo docker compose --profile postgrest rm -sf supabase-rest
+sudo docker rm -f parser_rag_framework-supabase-rest-1
 curl -s http://127.0.0.1:8010/api/health
 sudo docker compose exec api python scripts/conferir_supabase_local.py --pelo-site
 sudo docker compose exec api python scripts/checar_rls.py
 ```
 
 O `/api/health` tem de mostrar `"banco": "mysql"` e `"supabase": "ok"`.
+
+O `docker rm` desliga o PostgREST. Não serve o `docker compose --profile postgrest`:
+`--profile` na linha de comando substitui o `COMPOSE_PROFILES` do `.env`, o
+`supabase-db` fica de fora e o compose recusa com "invalid compose project".
 
 ### Se der errado: voltar
 

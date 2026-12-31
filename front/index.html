@@ -29,6 +29,7 @@
   .topbar-expand{display:none;}
   body.collapsed .sidebar{width:0;margin-left:-1px;border-right:none;}
   body.collapsed .topbar-expand{display:flex;}
+  .sb-fundo{display:none;}
   .sb-nav{padding:12px 10px;flex:1;}
   .sb-item{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:9px;font-size:13.5px;font-weight:500;color:#333;cursor:pointer;margin-bottom:3px;}
   .sb-item:hover{background:var(--cinza-bg);}
@@ -258,11 +259,11 @@
   .btn-parser:hover:not(:disabled){background:#d98905;}
   .btn-parser:disabled{background:#e5e7eb;color:#9aa0a6;cursor:not-allowed;}
 
-  .lista-head{display:grid;grid-template-columns:170px 1fr 220px 96px;align-items:center;gap:14px;padding:8px 16px;font-size:10.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--cinza);}
+  .lista-head{display:grid;grid-template-columns:170px minmax(0,1fr) 220px 96px;align-items:center;gap:14px;padding:8px 16px;font-size:10.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--cinza);}
   .lista-head .chkall{display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:11.5px;cursor:pointer;}
   .lh-stat{text-align:center;}
   .lista{display:flex;flex-direction:column;gap:8px;padding-bottom:36px;}
-  .linha{display:grid;grid-template-columns:170px 1fr 220px 96px;align-items:center;gap:14px;background:#fff;border:1px solid var(--borda);border-radius:12px;padding:14px 16px;transition:all .15s;}
+  .linha{display:grid;grid-template-columns:170px minmax(0,1fr) 220px 96px;align-items:center;gap:14px;background:#fff;border:1px solid var(--borda);border-radius:12px;padding:14px 16px;transition:all .15s;}
   .linha:hover{border-color:#cdd3da;box-shadow:0 2px 10px rgba(0,0,0,.04);}
   .linha.sel{border-color:var(--verde);background:#F6FBF7;}
   .linha.analisando{border-color:var(--laranja);background:var(--laranja-bg);}
@@ -272,6 +273,8 @@
   .linha-tit{font-size:13px;font-weight:700;line-height:1.3;}
   .linha-meta{font-size:11.5px;color:var(--cinza);margin-top:3px;line-height:1.4;}
   .linha-meta .cat{display:inline-block;background:var(--laranja-bg);color:#B45309;font-weight:700;padding:1px 8px;border-radius:5px;font-size:10.5px;}
+  .linha-info{min-width:0;overflow-wrap:anywhere;}
+  #eq-lista .linha{grid-template-columns:minmax(0,1fr) auto;}
   .linha-meta code{font-family:'Roboto Mono',monospace;font-size:10.5px;color:#444;}
   .linha-descoberto{font-size:11px;color:var(--verde);margin-top:6px;font-weight:500;display:none;}
   .linha-descoberto.on{display:block;}
@@ -689,6 +692,48 @@
   .doc-fora h4{font-size:13.5px;} .doc-fora dt{margin-top:9px;font-size:12px;} .doc-fora dd{font-size:12.5px;line-height:1.55;color:#333;}
   .doc-vazio{font-size:13px;color:var(--cinza);padding:16px 0;}
   @media (max-width:900px){ .doc-fluxo{grid-template-columns:1fr;gap:8px;} .doc-seta{transform:rotate(90deg);} .doc-dl{grid-template-columns:1fr;gap:2px;} .doc-dl dd{margin-bottom:8px;} }
+  /* leitor: consulta tudo e não altera nada, então não vê o que altera */
+  .so-leitura .md-del,.so-leitura .md-block .dica,.so-leitura #btn-sync,.so-leitura #btn-parser,.so-leitura #btn-vet-lista,
+  .so-leitura #btn-extrair-um,.so-leitura #btn-vet,.so-leitura #btn-descartar,.so-leitura #sel-info,.so-leitura .linha-esq input,
+  .so-leitura .card-g-chk{display:none !important;}
+  .so-leitura .lista-head .chkall{visibility:hidden;}
+
+  /* TELAS ESTREITAS */
+  .ex-dica{color:var(--cinza);}
+  @media (max-width:1280px){
+    .linha,.lista-head{grid-template-columns:120px minmax(0,1fr) 204px 88px;gap:10px;}
+    .lista-topo .acoes{flex-wrap:wrap;}
+    .ex-dica{display:none;}
+    .ex-toolbar{height:auto;min-height:48px;padding:8px 18px;flex-wrap:wrap;gap:8px 14px;}
+    .ex-file{min-width:0;max-width:100%;overflow-wrap:anywhere;}
+    .res-tabs{padding:8px 10px 0;gap:2px;} .res-tab{padding:9px 9px;} .res-tab svg{display:none;}
+  }
+  @media (max-width:900px){
+    body{height:100dvh;}
+    .sidebar{position:fixed;top:0;bottom:0;left:0;z-index:8000;width:250px;max-width:84vw;box-shadow:0 0 40px rgba(0,0,0,.25);}
+    body.collapsed .sidebar{box-shadow:none;}
+    body:not(.collapsed) .sb-fundo{display:block;position:fixed;inset:0;z-index:7999;background:rgba(0,0,0,.35);}
+    .sb-nav{overflow-y:auto;}
+    .topbar{padding:0 14px;gap:10px;}
+    .topbar .btn-top{padding:7px 10px;}
+    .home{padding:16px 14px;}
+    .home-hero{padding:18px;border-radius:14px;margin-bottom:18px;}
+    .home-hero h2{font-size:20px;}
+    .home-badges{flex-wrap:wrap;gap:16px 22px;}
+    .lista-head{display:block;} .lista-head span{display:none;}
+    .linha{grid-template-columns:auto minmax(0,1fr) auto;gap:10px 12px;padding:12px;}
+    .linha-esq{align-items:flex-start;align-self:start;}
+    .linha-info{grid-column:2 / 4;}
+    .stages{grid-column:1 / 3;justify-content:flex-start;}
+    .ex-split{flex-direction:column;}
+    .pdf-pane{flex:0 0 42%;padding:12px;}
+    .res-pane{flex:1;min-height:0;border-left:none;border-top:1px solid var(--borda);}
+    .res-tabs{padding:4px 8px 0;}
+    #bd-n{white-space:normal !important;}
+    #eq-lista .linha > div{padding:6px 4px !important;flex-wrap:wrap;}
+    .ex-foot{padding:8px 14px;flex-wrap:wrap;}
+    .painel-overlay{padding:10px;} .painel-card{max-height:92vh;}
+  }
 </style>
 </head>
 <body>
@@ -711,6 +756,7 @@
   </div>
 </div>
 
+<div class="sb-fundo" onclick="toggleSidebar()"></div>
 <aside class="sidebar">
   <div class="sb-brand">
     <img class="sb-logo" src="/img/logo-folha.png" alt="CCD-SB100">
@@ -1371,7 +1417,7 @@
       <span class="ex-rota" id="ex-rota"></span>
       <span class="ex-zoom"><button onclick="zoomPdf(-15)" title="Menos zoom">−</button><span id="zoom-lbl">100%</span><button onclick="zoomPdf(15)" title="Mais zoom">+</button><button onclick="zoomReset()" title="Resetar zoom">⟲</button></span>
       <span class="sp"></span>
-      <span style="color:var(--cinza)">Passe o mouse no texto ou no PDF: os dois se destacam</span>
+      <span class="ex-dica">Passe o mouse no texto ou no PDF: os dois se destacam</span>
       <span id="edicao-estado" style="display:none;align-items:center;gap:5px;font-size:12px;font-weight:600;margin-left:10px"></span>
       <button id="btn-descartar" onclick="descartarEdicao()" title="Volta ao texto que a extração produziu"
               style="display:none;margin-left:8px;padding:4px 10px;border:1px solid var(--borda);border-radius:7px;background:#fff;font-size:12px;cursor:pointer">Descartar edição</button>
@@ -1538,6 +1584,12 @@ function setNav(q){ el("nav-home").classList.toggle("ativo",q==="home");
   var an=el("nav-avf"); if(an) an.classList.toggle("ativo",q==="avf");
   ["api","bd"].forEach(function(k){ el("nav-"+k).classList.toggle("ativo",q===k); }); }
 function toggleSidebar(){ document.body.classList.toggle("collapsed"); }
+/* em tela estreita o menu abre por cima da página: começa fechado e fecha ao escolher */
+var TELA_ESTREITA=window.matchMedia("(max-width:900px)");
+function _menuPelaTela(){ document.body.classList.toggle("collapsed", TELA_ESTREITA.matches); }
+TELA_ESTREITA.addEventListener("change", _menuPelaTela); _menuPelaTela();
+document.querySelector(".sb-nav").addEventListener("click", function(e){
+  if(TELA_ESTREITA.matches && e.target.closest(".sb-item:not(.desativado)")) document.body.classList.add("collapsed"); });
 function irExtracao(){ if(_soAvaliacao()) return; 
   if(docAtual===null) return;   // sem documento aberto nao ha o que analisar
   let a = docAtual;
@@ -1991,7 +2043,7 @@ function limpo(h){
 function ativarEdicao(elb){
   const cont=elb.querySelector(".md-content");
   elb.addEventListener("dblclick",()=>{
-    if(elb.classList.contains("editando")) return;
+    if(!podeEditar() || elb.classList.contains("editando")) return;
     cont._antes=cont.innerText;
     elb.classList.add("editando"); cont.setAttribute("contenteditable","true"); cont.focus();
     const sel=window.getSelection(), r=document.createRange(); r.selectNodeContents(cont); sel.removeAllRanges(); sel.addRange(r);
@@ -2740,12 +2792,12 @@ function _vetComo(d){
     (c.chunk?c.chunk+'/'+c.overlap:'')+(d.quando?' · '+_quando(d.quando):'')+(c.origem==="edicao"?' · texto editado':'')+'</span>';
 }
 function vetVisiveis(){
-  var q=(el("vet-busca").value||"").toLowerCase();
+  var q=_semAcento(el("vet-busca").value).trim();
   return VET_DOCS.filter(function(d){
     if(VET_FILTRO==="nao"&&d.vetorizado) return false;
     if(VET_FILTRO==="sim"&&!d.vetorizado) return false;
     if(!_aprovFiltro("vet-aprov", d.aprovado!==false)) return false;
-    return !q||((d.titulo||"")+" "+d.arquivo).toLowerCase().indexOf(q)>=0;
+    return !q||_semAcento((d.titulo||"")+" "+d.arquivo).indexOf(q)>=0;
   });
 }
 function vetRender(){
@@ -3088,11 +3140,11 @@ function extFiltro(f){
   extRender();
 }
 function extVisiveis(){
-  var q=(el("ext-busca").value||"").toLowerCase();
+  var q=_semAcento(el("ext-busca").value).trim();
   return extPendentes().filter(function(d){
     if(EXT_FILTRO==="sol" && !EXT_FILA[d.id]) return false;
     if(!_aprovFiltro("ext-aprov", !d.nao_aprov)) return false;
-    return !q || (((d.meta&&d.meta.titulo)||"")+" "+d.arquivo).toLowerCase().indexOf(q)>=0;
+    return !q || _semAcento(((d.meta&&d.meta.titulo)||"")+" "+d.arquivo).indexOf(q)>=0;
   });
 }
 function extRender(){
@@ -3284,7 +3336,7 @@ async function removerSelecionados(){
   REM=Array.from(selecionados).map(function(i){ return {id:IDX[i].id, titulo:(IDX[i].meta&&IDX[i].meta.titulo)||IDX[i].arquivo, arquivo:IDX[i].arquivo}; });
   abrirPainel("Remover "+REM.length+" documento(s)",
     '<div class="up-prog" style="margin-top:0"><div class="up-prog-tit"><span class="spin-sm"></span>Conferindo o que vai junto…</div>'+
-    '<div class="up-prog-barra indef"><span></span></div><div class="up-prog-det"><span>inclui contar os vetores em cada coleção do Qdrant; a primeira vez leva uns 30 s</span></div></div>');
+    '<div class="up-prog-barra indef"><span></span></div><div class="up-prog-det"><span>inclui contar os vetores em cada coleção do Qdrant; a primeira vez leva alguns segundos</span></div></div>');
   for(var k=0;k<REM.length;k++){
     try{
       var r=await apiFetch(API+"/document/"+REM[k].id+"/remocao"); var j=await r.json();
@@ -3426,7 +3478,7 @@ function resumoHero(){
     '<span><b>'+extraidos.size+'</b> extraídos</span>';
 }
 function buscar(v){
-  BUSCA=(v||"").trim().toLowerCase();
+  BUSCA=(v||"").trim();
   MOSTRANDO=POR_PAGINA||1e9;
   var x=el("busca-x"); if(x) x.style.display = BUSCA ? "block" : "none";
   renderHome();
@@ -3444,7 +3496,7 @@ function casaBusca(d){
   if(!BUSCA) return true;
   var m=d.meta||{};
   return [m.titulo, m.autores, m.periodico, m.ano, m.doi, d.arquivo]
-    .filter(Boolean).join(" ").toLowerCase().indexOf(BUSCA) >= 0;
+    .filter(Boolean).map(_semAcento).join(" ").indexOf(_semAcento(BUSCA)) >= 0;
 }
 function renderPaginacao(total){
   var el_=el("paginacao"); if(!el_) return;
@@ -4209,6 +4261,7 @@ function renderLegivel(pg){
   ativarEdicaoLegivel();
 }
 function ativarEdicaoLegivel(){
+  if(!podeEditar()) return;
   el("res-legivel").querySelectorAll(".leg-block > .leg-p").forEach(function(cont){
     cont.title="clique 2× para editar";
     cont.addEventListener("dblclick",function(){
@@ -4281,6 +4334,7 @@ function initMdCtx(){
   var menu=document.createElement("div"); menu.id="md-ctx"; menu.className="md-ctx"; document.body.appendChild(menu);
   var alvoId=null;
   el("res-md").addEventListener("contextmenu",function(e){
+    if(!podeEditar()) return;
     e.preventDefault();
     var blk=e.target.closest(".md-block"); alvoId=blk?blk.dataset.id:null;
     menu.innerHTML='<div class="mi" data-a="add">＋ Adicionar bloco'+(alvoId?" abaixo deste":"")+'</div>'
@@ -4390,7 +4444,11 @@ async function abrirDiag(){
 function fecharDiag(){ el("diag-modal").style.display="none"; }
 function zoomPdf(delta){ zoomLevel=Math.max(50, Math.min(250, zoomLevel+delta)); aplicarZoom(); }
 function zoomReset(){ zoomLevel=100; aplicarZoom(); }
-function aplicarZoom(){ var w=el("pdf-wrap"); if(!w) return; w.style.maxWidth="none"; w.style.width=(620*zoomLevel/100)+"px"; var z=el("zoom-lbl"); if(z) z.textContent=zoomLevel+"%"; }
+/* 100% é a página inteira na largura do painel, até 620 px */
+function _larguraPagina(){ var p=el("pdf-pane"), c=getComputedStyle(p);
+  return Math.min(620, p.clientWidth-parseFloat(c.paddingLeft)-parseFloat(c.paddingRight)) || 620; }
+window.addEventListener("resize", function(){ if(docAtual!==null && el("pdf-pane").clientWidth) aplicarZoom(); });
+function aplicarZoom(){ var w=el("pdf-wrap"); if(!w) return; w.style.maxWidth="none"; w.style.width=(_larguraPagina()*zoomLevel/100)+"px"; var z=el("zoom-lbl"); if(z) z.textContent=zoomLevel+"%"; }
 
 function mostrarTab(q){
   ["legivel","md","meta","code"].forEach(t=>{
@@ -5184,8 +5242,11 @@ function bdFiltrar(){
    Quem decide é o servidor: toda rota recusa esse cargo, menos as da avaliação
    (api/auth.py). Aqui só some da tela o que ele não conseguiria abrir. */
 function soAvaliador(){ return CARGO==="avaliador"; }
+/* quem corrige texto, pede extração e vetoriza; o servidor confere de novo */
+function podeEditar(){ return CARGO==="admin" || CARGO==="curador"; }
 function aplicarCargo(){
   var so=soAvaliador();
+  document.body.classList.toggle("so-leitura", !podeEditar());
   ["nav-home","nav-extract","nav-gpu","nav-vet","nav-fig","nav-equipe"].forEach(function(id){
     var n=el(id); if(n) n.style.display = so ? "none" : ""; });
   document.querySelectorAll(".topbar .btn-top, .sb-plan").forEach(function(n){

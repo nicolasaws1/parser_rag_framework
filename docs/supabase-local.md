@@ -235,7 +235,7 @@ Apaga o Supabase local inteiro: banco, contas e arquivos copiados. Antes da
 troca isso é só o ensaio; **depois da troca é o acervo**, não faça.
 
 ```bash
-sudo docker compose --profile postgrest rm -sf supabase supabase-db supabase-auth supabase-rest supabase-storage
+sudo docker compose --profile supabase --profile postgrest rm -sf supabase supabase-db supabase-auth supabase-rest supabase-storage
 sudo docker volume rm parser_rag_framework_supabase_db parser_rag_framework_supabase_db_config \
      parser_rag_framework_supabase_storage
 rm -f ~/sb100-backups/referencia/esquema_nuvem.sql

@@ -6,7 +6,8 @@ Não usa rede nem banco. Confere:
   - sem credencial, só respondem as rotas da lista ABERTAS;
   - avaliador, leitor e curador levam 403 em tudo o que não é do cargo deles;
   - /docs, /redoc e /openapi.json estão fechados;
-  - o index.html, que abre sem login, não traz o texto das abas só de admin.
+  - o index.html, que abre sem login, não traz o texto das abas só de admin;
+  - id que não é id responde 404 em toda rota de documento.
 Rota nova sem conferência de acesso faz este teste falhar.
 """
 import json
@@ -151,6 +152,14 @@ for aba in ("apis", "banco"):
     ok(r.status_code == 200 and r.json() and r.headers["cache-control"] == "no-store", f"admin lê a aba {aba}")
 for ruim in ("x", "..%2f..%2f.env", "apis.json"):
     ok(cli.get(f"/api/documentacao/{ruim}").status_code == 404, f"nome fora da lista: {ruim}")
+# id que não é id, em toda rota de documento: 404 com explicação, e não erro 500
+for m, p in todas:
+    if p.startswith("/api/document/{pdf_id}"):
+        r = chamar(m, p)
+        ok(r.status_code == 404 and "id válido" in r.text, f"id inválido: {m} {p}", f"respondeu {r.status_code} {r.text[:80]}")
+for lim in ("0", "-1"):
+    r = cli.get(f"/api/log?limite={lim}")
+    ok(r.status_code == 422 and "SQL" not in r.text, f"histórico com limite {lim}", f"respondeu {r.status_code} {r.text[:80]}")
 M.auth.usuario_do = original
 
 # ── 3. a página que abre sem login ──

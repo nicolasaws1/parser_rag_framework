@@ -331,7 +331,7 @@ auth.usuario_do = lambda pedido, _: ({"id": "1", "email": "a@b", "nome": "a", "c
                                      if "X-Cargo" in pedido.headers else None)
 redis_rag.vivo = lambda: "ok"
 cm = TestClient(M.app)
-r = cm.get("/api/document/1/pdf", headers={"X-Cargo": "admin"})
+r = cm.get("/api/document/00000000-0000-4000-8000-000000000001/pdf", headers={"X-Cargo": "admin"})
 ok("PDF: URL pelo site", r.status_code == 200
    and r.json()["url"] == f"{SITE}/storage/v1/object/sign/pdfs/doc a.pdf?token=t1", r.text)
 r = cm.get("/api/health")

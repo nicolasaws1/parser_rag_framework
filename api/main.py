@@ -18,7 +18,7 @@ from typing import Any
 from uuid import UUID
 
 from dotenv import load_dotenv
-from fastapi import Body, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -213,18 +213,20 @@ def listar_documentos(pedido: Request):
     ]
 
 
+def _id_valido(pdf_id: str) -> None:
+    """404 para o que não é id. Sem isto o banco recusava a consulta e a resposta era 500."""
+    try:
+        UUID(pdf_id)
+    except ValueError:
+        raise HTTPException(404, f"'{pdf_id}' não é um id válido. Use o campo 'id' de /api/documents.")
+
+
 @app.get("/api/document/{pdf_id}", tags=["documentos"])
 def obter_documento(pdf_id: str, pedido: Request):
     """Documento completo para a tela de Extração: páginas, imagens e blocos (bbox + markdown)."""
     auth.exigir_usuario(pedido, sb)
     limitar(pedido, "leitura", pdf_id)
-    try:
-        UUID(pdf_id)
-    except ValueError:
-        raise HTTPException(
-            status_code=404,
-            detail=f"'{pdf_id}' não é um id válido. Use o campo 'id' de /api/documents.",
-        )
+    _id_valido(pdf_id)
 
     pdf = sb.table("pdfs").select("*").eq("id", pdf_id).execute().data
     if not pdf:
@@ -316,6 +318,7 @@ def obter_pagina(pdf_id: str, n: int, pedido: Request):
     página é uso normal, e o limite por documento (5/min) travaria a leitura.
     """
     auth.exigir_usuario(pedido, sb)
+    _id_valido(pdf_id)
     blocos = (
         sb.table("page_blocks").select("page_number,block_type,markdown_text,bbox,layout")
         .eq("pdf_id", pdf_id).eq("page_number", n).execute().data
@@ -405,6 +408,7 @@ def obter_pdf(pdf_id: str, pedido: Request):
     original. Aqui devolve o arquivo que a curadoria aprovou.
     """
     auth.exigir_usuario(pedido, sb)
+    _id_valido(pdf_id)
     limitar(pedido, "leitura", pdf_id)
     linha = sb.table("pdfs").select("pdf_file").eq("id", pdf_id).execute().data
     if not linha:
@@ -422,6 +426,7 @@ def obter_pdf(pdf_id: str, pedido: Request):
 def obter_edicao(pdf_id: str, pedido: Request):
     """Metadados da edição: se existe e quando foi feita."""
     auth.exigir_usuario(pedido, sb)
+    _id_valido(pdf_id)
     e = _edicao_de(pdf_id)
     if not e:
         return {"editado": False}
@@ -439,6 +444,7 @@ def salvar_edicao(pdf_id: str, edicao: Edicao, pedido: Request):
     que já estavam guardadas, e `edited_at` passa a ser o momento desta gravação.
     """
     quem = auth.exigir_cargo(pedido, sb, "admin", "curador")
+    _id_valido(pdf_id)
     if not sb.table("pdfs").select("id").eq("id", pdf_id).execute().data:
         raise HTTPException(404, "PDF não encontrado")
     limitar(pedido, "edicao", pdf_id)
@@ -482,6 +488,7 @@ def salvar_edicao(pdf_id: str, edicao: Edicao, pedido: Request):
 def resumo_remocao(pdf_id: str, pedido: Request):
     """O que some se o documento for removido: páginas, blocos, imagens e vetores."""
     auth.exigir_cargo(pedido, sb, "admin")
+    _id_valido(pdf_id)
     from api import remocao
     try:
         r = remocao.resumo(sb, pdf_id)
@@ -498,6 +505,7 @@ def remover_documento(pdf_id: str, pedido: Request, vetores: bool = True, confir
     pontos dele em todas as coleções. Só admin, e não tem volta: exige
     confirmacao=REMOVER, a mesma palavra que a tela pede para digitar."""
     quem = auth.exigir_cargo(pedido, sb, "admin")
+    _id_valido(pdf_id)
     if confirmacao != "REMOVER":
         raise HTTPException(400, "para remover, envie confirmacao=REMOVER")
     limitar(pedido, "edicao", "remover-documento")
@@ -520,6 +528,7 @@ def remover_documento(pdf_id: str, pedido: Request, vetores: bool = True, confir
 def descartar_edicao(pdf_id: str, pedido: Request):
     """Joga fora a edição e volta ao que a extração produziu."""
     quem = auth.exigir_cargo(pedido, sb, "admin", "curador")
+    _id_valido(pdf_id)
     try:
         sb.table("document_edits").delete().eq("pdf_id", pdf_id).execute()
     except Exception as e:
@@ -571,7 +580,7 @@ def anotar(ev: EventoLog, pedido: Request):
 
 
 @app.get("/api/log", tags=["auditoria"])
-def historico(pedido: Request, limite: int = 200, evento: str | None = None,
+def historico(pedido: Request, limite: int = Query(200, ge=1), evento: str | None = None,
               alvo: str | None = None):
     """Histórico, do mais recente para o mais antigo. Só admin: traz e-mail e
     IP de quem usou o site."""
@@ -600,6 +609,7 @@ class PedidoExtracao(BaseModel):
 def pedir_extracao(pdf_id: str, pedido_ext: PedidoExtracao, pedido: Request):
     """Coloca o documento na fila de extração. NÃO extrai aqui."""
     quem = auth.exigir_cargo(pedido, sb, "admin", "curador")
+    _id_valido(pdf_id)
     linha = sb.table("pdfs").select("id,pdf_file,extracted,extraction_requested_at")         .eq("id", pdf_id).execute().data
     if not linha:
         raise HTTPException(404, "PDF não encontrado")

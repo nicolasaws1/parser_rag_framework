@@ -55,7 +55,8 @@ def post(url, params=None, json=None, headers=None, timeout=None):
 
 M.auth.httpx = type("httpx", (), {"post": staticmethod(post), "HTTPError": httpx.HTTPError, "Response": httpx.Response})
 
-BANCO = {"profiles": [{"id": "u1", "name": "Ana", "role": "curador"}], "pdfs": [{"id": "d1"}], "document_edits": []}
+DOC = "00000000-0000-4000-8000-0000000000d1"
+BANCO = {"profiles": [{"id": "u1", "name": "Ana", "role": "curador"}], "pdfs": [{"id": DOC}], "document_edits": []}
 
 
 class Tabela:
@@ -130,7 +131,7 @@ M.auth.usuario_do = lambda *_: {"id": "u1", "email": "ana@teste", "nome": "Ana",
 
 
 def gravar(*paginas):
-    return c.put("/api/document/d1/edicao", json={"layout": list(paginas)}).status_code
+    return c.put(f"/api/document/{DOC}/edicao", json={"layout": list(paginas)}).status_code
 
 
 def guardado():

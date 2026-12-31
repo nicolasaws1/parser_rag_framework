@@ -11,10 +11,12 @@ documento continua listado e dá para remover de novo. Apagar a linha primeiro
 deixaria vetores e arquivos órfãos que ninguém mais acha pela tela.
 
 O resumo vem antes, para quem confirma saber o que vai sumir. Ele percorre as
-coleções (a mesma conta da aba Vetorização, com o mesmo cache de 60 s), o que
-leva alguns segundos na primeira vez.
+coleções (a mesma conta da aba Vetorização, com o mesmo cache de 60 s), quatro
+por vez, o que leva alguns segundos na primeira vez.
 """
 from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
 
 from api import extracao
 from api import redis_rag
@@ -49,15 +51,16 @@ def resumo(sb, pdf_id: str) -> dict:
     prefixo = extracao.prefixo_do_documento(sb, pdf_id)
     imagens = _imagens(sb, prefixo) if prefixo else []
 
-    vetores, sem_resposta = {}, []
-    for c in V._req("GET", "/collections")["result"]["collections"]:
+    def contar(nome: str) -> int | None:
         try:
-            n = V.pontos_por_documento(sb, c["name"]).get(pdf_id, 0)
+            return V.pontos_por_documento(sb, nome).get(pdf_id, 0)
         except Exception:
-            sem_resposta.append(c["name"])
-            continue
-        if n:
-            vetores[c["name"]] = n
+            return None             # não respondeu: diferente de não ter vetor
+    nomes = [c["name"] for c in V._req("GET", "/collections")["result"]["collections"]]
+    with ThreadPoolExecutor(4) as ex:
+        contagem = dict(zip(nomes, ex.map(contar, nomes)))
+    vetores = {c: n for c, n in contagem.items() if n}
+    sem_resposta = [c for c, n in contagem.items() if n is None]
     return {"pdf_id": pdf_id, "arquivo": p["pdf_file"], "titulo": meta.get("title") or "",
             "paginas": p["total_pages"], "extraido": p["extracted"], "blocos": blocos or 0,
             "imagens": len(imagens), "vetores": vetores, "colecoes_sem_resposta": sem_resposta,

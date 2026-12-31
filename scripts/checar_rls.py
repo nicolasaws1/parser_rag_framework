@@ -43,7 +43,7 @@ def postgrest_desligado(h: dict) -> None:
         print(f"OK: as tabelas estão no MySQL e o PostgREST está desligado ({cod})")
         return
     sys.exit(f"FALHOU: BANCO=mysql, mas o PostgREST ainda responde ({cod}). Desligue com:\n"
-             "  sudo docker compose --profile postgrest rm -sf supabase-rest")
+             "  sudo docker rm -f parser_rag_framework-supabase-rest-1")
 
 
 def main() -> None:
